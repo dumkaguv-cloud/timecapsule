@@ -1,0 +1,239 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1820 1270" role="img" aria-labelledby="title desc">
+  <title id="title">Архитектура TimeCapsule для лабораторной работы 8</title>
+  <desc id="desc">Разработчик отправляет коммит в main. GitHub Actions проверяет код, получает временные ключи роли через OIDC, загружает образ в ECR и выпускает новую ревизию сервиса ECS. Балансировщик отправляет запросы двум задачам Fargate в публичных подсетях двух зон. Задачи читают пароль базы из Parameter Store, подключаются к RDS в приватной подсети, используют S3, DynamoDB и SNS и пишут журналы в CloudWatch Logs. Фоновая работа из ЛР7 (SQS, Lambda, EventBridge Scheduler) не изменилась.</desc>
+  <defs>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#2563eb"/></marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#059669"/></marker>
+    <marker id="a-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#d97706"/></marker>
+    <marker id="a-pink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#db2777"/></marker>
+    <marker id="a-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#64748b"/></marker>
+    <marker id="a-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#7c3aed"/></marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #172033; }
+      .title { font-size: 27px; font-weight: 700; }
+      .subtitle { font-size: 15px; fill: #536177; }
+      .scope { font-size: 18px; font-weight: 700; }
+      .label { font-size: 16px; font-weight: 700; }
+      .small { font-size: 13px; }
+      .tiny { font-size: 12px; fill: #475569; }
+      .actor { fill: #ffffff; stroke: #94a3b8; stroke-width: 2; }
+      .gh { fill: #f5f3ff; stroke: #7c3aed; stroke-width: 2.5; }
+      .region { fill: #fbfcfe; stroke: #94a3b8; stroke-width: 2; }
+      .vpc { fill: #f7f9fd; stroke: #6366f1; stroke-width: 2; }
+      .zone { fill: none; stroke: #b5c0d4; stroke-width: 2; stroke-dasharray: 8 6; }
+      .public { fill: #eaf4ff; stroke: #60a5fa; stroke-width: 2; }
+      .private { fill: #eafaf2; stroke: #34d399; stroke-width: 2; }
+      .node { fill: #ffffff; stroke: #64748b; stroke-width: 1.5; }
+      .task { fill: #fff7ed; stroke: #ea580c; stroke-width: 2.5; }
+      .alb { fill: #fff7ed; stroke: #ea580c; stroke-width: 2.5; }
+      .ecs { fill: #fff7ed; stroke: #ea580c; stroke-width: 2; stroke-dasharray: 10 6; }
+      .old { fill: none; stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 5 5; }
+      .rds { fill: #ffffff; stroke: #059669; stroke-width: 2.5; }
+      .lambda { fill: #fff7ed; stroke: #ea580c; stroke-width: 2; }
+      .eni { fill: #fff7ed; stroke: #ea580c; stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .sns { fill: #fdf2f8; stroke: #db2777; stroke-width: 2.5; }
+      .sqs { fill: #fdf2f8; stroke: #be185d; stroke-width: 2; }
+      .svc { fill: #fff9e7; stroke: #d97706; stroke-width: 2; }
+      .sec { fill: #fef2f2; stroke: #dc2626; stroke-width: 2; }
+      .s3 { fill: #f0fdf4; stroke: #16a34a; stroke-width: 2; }
+      .ddb { fill: #eef2ff; stroke: #4f46e5; stroke-width: 2; }
+      .dns { fill: #f5f3ff; stroke: #8b5cf6; stroke-width: 2; }
+      .logs { fill: #f8fafc; stroke: #64748b; stroke-width: 2; }
+      .flow { fill: none; stroke: #2563eb; stroke-width: 3; marker-end: url(#a-blue); }
+      .db { fill: none; stroke: #059669; stroke-width: 3; marker-end: url(#a-green); }
+      .ev { fill: none; stroke: #db2777; stroke-width: 3; marker-end: url(#a-pink); }
+      .sched { fill: none; stroke: #d97706; stroke-width: 3; stroke-dasharray: 9 6; marker-end: url(#a-orange); }
+      .ci { fill: none; stroke: #7c3aed; stroke-width: 3; marker-end: url(#a-violet); }
+      .svcflow { fill: none; stroke: #64748b; stroke-width: 2.5; stroke-dasharray: 4 5; marker-end: url(#a-gray); }
+    </style>
+  </defs>
+  <rect width="1820" height="1270" fill="#ffffff"/>
+  <text x="34" y="46" class="title">TimeCapsule · лабораторная работа №8</text>
+  <text x="34" y="72" class="subtitle">eu-central-1 · код работает в контейнерах ECS на Fargate, каждый push в main проходит тесты и выпускается конвейером GitHub Actions без ключей доступа (OIDC)</text>
+
+  <!-- actors outside AWS -->
+  <rect x="32" y="140" width="210" height="80" rx="12" class="actor"/>
+  <text x="50" y="172" class="label">Разработчик</text>
+  <text x="50" y="196" class="small">git push origin main</text>
+
+  <rect x="24" y="252" width="226" height="210" rx="12" class="gh"/>
+  <text x="40" y="280" class="label">GitHub</text>
+  <text x="40" y="300" class="small">dumkaguv-cloud/timecapsule</text>
+  <text x="40" y="326" class="small" style="font-weight:700">Actions · ci-cd.yml</text>
+  <text x="40" y="348" class="tiny">test (push и PR):</text>
+  <text x="40" y="366" class="tiny">php -l · composer validate ·</text>
+  <text x="40" y="384" class="tiny">docker build · smoke-тест с PG 18</text>
+  <text x="40" y="406" class="tiny">deploy (только push в main):</text>
+  <text x="40" y="424" class="tiny">OIDC → ECR → ревизия → схема →</text>
+  <text x="40" y="442" class="tiny">update-service → проверка PRIMARY</text>
+
+  <rect x="32" y="540" width="210" height="86" rx="12" class="actor"/>
+  <text x="50" y="572" class="label">Пользователи</text>
+  <text x="50" y="598" class="small">браузер · HTTP/80</text>
+
+  <rect x="32" y="1046" width="210" height="96" rx="12" class="actor"/>
+  <text x="50" y="1078" class="label">Почта владельца</text>
+  <text x="50" y="1102" class="small">записи opener (ЛР7)</text>
+  <text x="32" y="1166" class="tiny">Вне AWS</text>
+
+  <!-- region -->
+  <rect x="290" y="96" width="1500" height="1074" rx="16" class="region"/>
+  <text x="312" y="126" class="scope">AWS Cloud · регион eu-central-1 (Frankfurt)</text>
+
+  <!-- CI/CD strip -->
+  <rect x="312" y="140" width="300" height="104" rx="12" class="sec"/>
+  <text x="328" y="166" class="label">IAM OIDC → STS</text>
+  <text x="328" y="188" class="small">роль timecapsule-dev-github-deploy</text>
+  <text x="328" y="208" class="tiny">sub = repo:…/timecapsule:ref:refs/heads/main</text>
+  <text x="328" y="226" class="tiny">aud = sts.amazonaws.com · ключи ≤ 1 ч</text>
+
+  <rect x="632" y="140" width="300" height="104" rx="12" class="svc"/>
+  <text x="648" y="166" class="label">Amazon ECR</text>
+  <text x="648" y="188" class="small">timecapsule-dev-app (private)</text>
+  <text x="648" y="208" class="tiny">IMMUTABLE · тег = короткий хэш коммита</text>
+  <text x="648" y="226" class="tiny">scan on push · 1d35152, 01d353e, d943f39…</text>
+
+  <rect x="952" y="140" width="380" height="104" rx="12" class="ecs"/>
+  <text x="968" y="166" class="label">Amazon ECS · timecapsule-dev-cluster</text>
+  <text x="968" y="188" class="small">сервис timecapsule-dev-service · desired 2</text>
+  <text x="968" y="208" class="tiny">ревизии timecapsule-dev-app:N · rolling 100 / 200 %</text>
+  <text x="968" y="226" class="tiny">circuit breaker + rollback · grace 60 с</text>
+
+  <!-- VPC -->
+  <rect x="312" y="282" width="1020" height="800" rx="14" class="vpc"/>
+  <text x="334" y="310" class="scope">timecapsule-dev-vpc · 10.16.0.0/16 (без NAT)</text>
+
+  <rect x="352" y="324" width="940" height="66" rx="10" class="alb"/>
+  <text x="372" y="352" class="label">Application Load Balancer timecapsule-dev-alb · HTTP:80 · SG timecapsule-dev-alb-sg</text>
+  <text x="372" y="376" class="small">→ целевая группа timecapsule-dev-ecs-tg · тип ip · /health каждые 10 с · healthy 2 / unhealthy 3 · deregistration 30 с</text>
+
+  <rect x="334" y="404" width="478" height="512" rx="12" class="zone"/>
+  <text x="352" y="428" class="label">eu-central-1a</text>
+  <rect x="834" y="404" width="478" height="512" rx="12" class="zone"/>
+  <text x="852" y="428" class="label">eu-central-1b</text>
+
+  <!-- public subnets -->
+  <rect x="352" y="440" width="442" height="200" rx="10" class="public"/>
+  <text x="370" y="464" class="label">timecapsule-dev-public-a · 10.16.0.0/24</text>
+  <rect x="372" y="478" width="402" height="118" rx="10" class="task"/>
+  <text x="388" y="502" class="label">Задача Fargate · контейнер app:80</text>
+  <text x="388" y="524" class="small">php:8.4-apache + pdo_pgsql + opcache</text>
+  <text x="388" y="544" class="small">0,25 vCPU / 0,5 ГБ · публичный IPv4</text>
+  <text x="388" y="564" class="tiny">SG timecapsule-dev-ecs-sg: вход 80 только от ALB,</text>
+  <text x="388" y="582" class="tiny">выход 443 (AWS API) и 5432 → rds-sg</text>
+  <rect x="372" y="604" width="402" height="28" rx="6" class="old"/>
+  <text x="384" y="623" class="tiny">timecapsule-dev-asg (ЛР6): 0 / 0 / 4, экземпляров нет</text>
+
+  <rect x="852" y="440" width="442" height="200" rx="10" class="public"/>
+  <text x="870" y="464" class="label">timecapsule-dev-public-b · 10.16.1.0/24</text>
+  <rect x="872" y="478" width="402" height="118" rx="10" class="task"/>
+  <text x="888" y="502" class="label">Задача Fargate · контейнер app:80</text>
+  <text x="888" y="524" class="small">та же ревизия, другая зона</text>
+  <text x="888" y="544" class="small">без состояния: данные в RDS, S3, DynamoDB</text>
+  <text x="888" y="564" class="tiny">роль задачи timecapsule-dev-ecs-task-role</text>
+  <text x="888" y="582" class="tiny">(S3, DynamoDB, sns:Publish)</text>
+
+  <!-- private subnets -->
+  <rect x="352" y="656" width="442" height="244" rx="10" class="private"/>
+  <text x="370" y="680" class="label">timecapsule-dev-private-a · 10.16.10.0/24</text>
+  <rect x="372" y="694" width="402" height="92" rx="10" class="rds"/>
+  <text x="390" y="720" class="label">timecapsule-dev-rds · PostgreSQL 18</text>
+  <text x="390" y="744" class="small">5432 от ecs-sg и lambda-sg · TLS</text>
+  <text x="390" y="766" class="tiny">схему создаёт одноразовая задача (bin/init-db.php)</text>
+  <rect x="372" y="802" width="402" height="80" rx="10" class="eni"/>
+  <text x="390" y="828" class="label">ENI Lambda · timecapsule-dev-lambda-sg</text>
+  <text x="390" y="852" class="small">mailer и opener (ЛР7) · выход только 5432</text>
+
+  <rect x="852" y="656" width="442" height="244" rx="10" class="private"/>
+  <text x="870" y="680" class="label">timecapsule-dev-private-b · 10.16.11.0/24</text>
+  <rect x="872" y="694" width="402" height="92" rx="10" class="node"/>
+  <text x="890" y="720" class="label">Группа подсетей базы</text>
+  <text x="890" y="744" class="small">место для резерва Multi-AZ</text>
+  <rect x="872" y="802" width="402" height="80" rx="10" class="eni"/>
+  <text x="890" y="828" class="label">ENI Lambda · timecapsule-dev-lambda-sg</text>
+  <text x="890" y="852" class="small">вторая зона для функций</text>
+
+  <rect x="334" y="932" width="978" height="134" rx="12" class="dns"/>
+  <text x="352" y="960" class="label">Route 53 · приватная зона timecapsule.internal</text>
+  <text x="352" y="984" class="small">CNAME db.timecapsule.internal → endpoint timecapsule-dev-rds (так подключаются и задачи, и функции)</text>
+  <text x="352" y="1008" class="small">Определение задачи: environment — DB_HOST, S3_BUCKET, SESSIONS_TABLE, EVENTS_TOPIC_ARN, RUN_MIGRATIONS=false;</text>
+  <text x="352" y="1030" class="small">secrets — DB_PASSWORD из Parameter Store (читает роль выполнения timecapsule-dev-ecs-execution-role).</text>
+  <text x="352" y="1052" class="tiny">В образе нет .env и загруженных файлов; файлы вложений — в S3, сессии — в DynamoDB.</text>
+
+  <!-- right column -->
+  <rect x="1372" y="140" width="390" height="86" rx="12" class="sec"/>
+  <text x="1390" y="166" class="label">SSM Parameter Store</text>
+  <text x="1390" y="188" class="small">/timecapsule/dev/db-password</text>
+  <text x="1390" y="208" class="tiny">SecureString (aws/ssm) · значение не видно в ECS</text>
+
+  <rect x="1372" y="240" width="390" height="86" rx="12" class="logs"/>
+  <text x="1390" y="266" class="label">CloudWatch Logs</text>
+  <text x="1390" y="288" class="small">/ecs/timecapsule-dev-app · 7 дней</text>
+  <text x="1390" y="308" class="tiny">awslogs: stdout/stderr Apache и PHP</text>
+
+  <rect x="1372" y="340" width="390" height="76" rx="12" class="s3"/>
+  <text x="1390" y="366" class="label">Amazon S3</text>
+  <text x="1390" y="390" class="small">timecapsule-dev-uploads-dumkaguv · вложения</text>
+
+  <rect x="1372" y="430" width="390" height="76" rx="12" class="ddb"/>
+  <text x="1390" y="456" class="label">Amazon DynamoDB</text>
+  <text x="1390" y="480" class="small">timecapsule-dev-sessions · сессии</text>
+
+  <rect x="1372" y="520" width="390" height="96" rx="12" class="sns"/>
+  <text x="1390" y="546" class="label">Amazon SNS · timecapsule-dev-events</text>
+  <text x="1390" y="570" class="small">capsule.sealed от задач</text>
+  <text x="1390" y="592" class="tiny">записи о вызовах opener (назначение)</text>
+
+  <rect x="1372" y="630" width="390" height="96" rx="12" class="sqs"/>
+  <text x="1390" y="656" class="label">Amazon SQS · timecapsule-dev-mail</text>
+  <text x="1390" y="680" class="small">видимость 180 с · 4 дня</text>
+  <text x="1390" y="702" class="tiny">5 получений → timecapsule-dev-mail-dlq</text>
+
+  <rect x="1372" y="740" width="390" height="116" rx="12" class="lambda"/>
+  <text x="1390" y="766" class="label">AWS Lambda (служба)</text>
+  <text x="1390" y="790" class="small">timecapsule-dev-mailer · Python 3.12</text>
+  <text x="1390" y="812" class="small">timecapsule-dev-opener · Python 3.12</text>
+  <text x="1390" y="836" class="tiny">код в своих репозиториях (ЛР7)</text>
+
+  <rect x="1372" y="870" width="390" height="96" rx="12" class="svc"/>
+  <text x="1390" y="896" class="label">EventBridge Scheduler</text>
+  <text x="1390" y="920" class="small">timecapsule-dev-open-capsules · 1 мин</text>
+  <text x="1390" y="942" class="tiny">timecapsule-dev-rds-nightly-stop · 23:00</text>
+
+  <!-- CI/CD flows -->
+  <path d="M137 220 L137 250" class="ci"/>
+  <path d="M250 290 C 280 290, 280 192, 310 192" class="ci"/>
+  <path d="M250 330 C 285 330, 285 262, 320 262 L 782 262 L 782 248" class="ci"/>
+  <path d="M782 262 L 1142 262 L 1142 248" class="ci"/>
+  <text x="330" y="278" class="tiny" style="fill:#6d28d9">deploy с временными ключами: docker push → register-task-definition → run-task (схема) → update-service</text>
+  <path d="M1322 244 L 1322 538 L 1278 538" class="svcflow"/>
+
+  <!-- user flows -->
+  <path d="M242 583 C 300 583, 300 357, 350 357" class="flow"/>
+  <text x="196" y="532" class="tiny" style="fill:#1d4ed8">HTTP</text>
+  <path d="M720 390 L720 476" class="flow"/>
+  <path d="M1220 390 L1220 476" class="flow"/>
+
+  <!-- data flows -->
+  <path d="M720 596 L720 692" class="db"/>
+  <text x="728" y="652" class="tiny" style="fill:#047857">5432</text>
+  <path d="M1000 596 C 960 660, 820 660, 776 720" class="db"/>
+  <path d="M1274 500 C 1320 470, 1330 390, 1370 380" class="db"/>
+  <path d="M1274 512 C 1325 505, 1335 475, 1370 470" class="db"/>
+  <path d="M1274 560 C 1320 560, 1335 568, 1370 568" class="ev"/>
+  <path d="M1274 488 C 1310 420, 1320 300, 1370 290" class="svcflow"/>
+  <path d="M1372 205 C 1345 205, 1345 250, 1330 260" class="svcflow"/>
+
+  <!-- LR7 event flows -->
+  <path d="M1567 616 L1567 628" class="ev"/>
+  <path d="M1567 726 L1567 738" class="svcflow"/>
+  <path d="M1372 800 C 1330 800, 1310 840, 1276 842" class="svcflow"/>
+  <path d="M1567 870 L1567 858" class="sched"/>
+  <path d="M1762 800 C 1790 740, 1790 600, 1764 580" class="ev"/>
+  <path d="M1372 600 L1350 600 L1350 1110 L244 1110" class="ev"/>
+  <text x="780" y="1102" class="tiny" style="fill:#be185d">email · только записи, где открыта ≥ 1 капсула</text>
+
+  <text x="312" y="1196" class="small">Фиолетовый — конвейер (OIDC, загрузка образа, выпуск) · синий — HTTP пользователей · зелёный — подключения к RDS, S3, DynamoDB · розовый — события SNS/SQS</text>
+  <text x="312" y="1220" class="small">Серый пунктир — работа служб AWS (ECS запускает, заменяет и откатывает задачи, журналы, чтение пароля, опрос очереди Lambda) · оранжевый пунктир — расписания</text>
+  <text x="312" y="1248" class="small">Что изменилось с ЛР7: серверы EC2 группы Auto Scaling заменены задачами Fargate (группа оставлена с 0 экземпляров), выпуск — конвейер вместо нового AMI; данные и фоновая работа не изменились.</text>
+</svg>
