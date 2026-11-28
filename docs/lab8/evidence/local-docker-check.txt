@@ -1,0 +1,38 @@
+$ docker version --format '{{.Server.Version}} {{.Server.Os}}/{{.Server.Arch}}'
+29.7.2 linux/amd64
+
+$ docker build --platform linux/amd64 --build-arg APP_VERSION=2d2f81b-local -t timecapsule:2d2f81b-local .
+#10 [vendor 4/4] RUN composer install --no-dev --no-interaction --no-progress --no-scripts         --prefer-dist --optimize-autoloader
+#11 [vendor 3/4] COPY composer.json composer.lock ./
+#12 [app  2/11] RUN set -eux;     apt-get update;     apt-get install -y --no-install-recommends libpq-dev;     docker-php-ext-install -j"$(nproc)" pdo_pgsql opcache;     apt-mark manual libpq5;     apt-get purge -y --auto-remove libpq-dev;     rm -rf /var/lib/apt/lists/*;     php -m | grep -qi pdo_pgsql
+#13 [app  6/11] COPY docker/apache-tuning.conf /etc/apache2/conf-available/timecapsule.conf
+#14 [vendor 2/4] WORKDIR /app
+#15 [app  4/11] COPY docker/php.ini /usr/local/etc/php/conf.d/zz-timecapsule.ini
+#16 [app  8/11] WORKDIR /var/www/html
+#17 [app  9/11] COPY --from=vendor /app/vendor/ vendor/
+#18 [app  7/11] RUN a2enmod remoteip && a2enconf timecapsule
+#19 [app  3/11] RUN mv "/usr/local/etc/php/php.ini-production" "/usr/local/etc/php/php.ini"
+#20 [app  5/11] COPY docker/vhost.conf /etc/apache2/sites-available/000-default.conf
+#21 [app 10/11] COPY . .
+#22 [app 11/11] RUN set -eux;     sed -i 's/\r$//' docker/entrypoint.sh;     chmod 0755 docker/entrypoint.sh;     mkdir -p storage/uploads storage/sessions;     chown -R www-data:www-data storage;     test ! -e .env
+#23 naming to docker.io/library/timecapsule:2d2f81b-local done
+
+$ docker image ls timecapsule
+IMAGE                       ID             DISK USAGE   CONTENT SIZE   EXTRA
+timecapsule:2d2f81b-local   dabd4c548b3b        816MB          187MB        
+
+$ docker run --rm --entrypoint php timecapsule:2d2f81b-local -m | grep -iE "pdo_pgsql|opcache"
+Zend OPcache
+pdo_pgsql
+
+$ bash ci/smoke-test.sh timecapsule:2d2f81b-local 2d2f81b-local
+app container listens on http://127.0.0.1:50280
+ok   - /health = 200 {"status":"ok","db":"ok","hostname":"ce11757ac777","version":"2d2f81b-local"}
+ok   - / -> 302 http://127.0.0.1:50280/login
+ok   - footer shows version 2d2f81b-local
+ok   - /register, /wall, /css/app.css = 200
+ok   - sign-up + session work (smoke-27941@example.test)
+ok   - private files are not served
+ok   - image has no .env, .git, docs
+ok   - access log is on stdout
+SMOKE TEST PASSED

@@ -1,0 +1,202 @@
+# TimeCapsule CI/CD (Lab 8, task 3). Goes to .github/workflows/ci-cd.yml in the app repo.
+#
+#   every push / pull request:  test  = PHP lint + composer validate + docker build + smoke test
+#   push to main only:          deploy = push image to ECR (tag = short commit hash)
+#                                        -> register task definition revision
+#                                        -> one-off ECS task: php bin/init-db.php (schema)
+#                                        -> update ECS service (rolling, circuit breaker)
+#                                        -> verify that OUR revision is the one running
+#
+# No AWS keys anywhere: the deploy job gets a short-lived OIDC token from GitHub and
+# exchanges it for temporary credentials of the role timecapsule-dev-github-deploy, whose
+# trust policy accepts only repo:dumkaguv-cloud/timecapsule:ref:refs/heads/main.
+#
+# Repository settings needed (Settings -> Secrets and variables -> Actions):
+#   secret AWS_DEPLOY_ROLE_ARN = arn:aws:iam::<ACCOUNT_ID>:role/timecapsule-dev-github-deploy
+#     (a secret not because it grants anything, but so the account number is masked in
+#      the public logs of a public repository)
+#   variable ECS_DEPLOY_ENABLED = true  (set to false / leave unset until the ECS service
+#     exists - then main only builds, tests and pushes the image; useful for task 1)
+#
+# Action versions: v4 majors are pinned on purpose (they exist for sure). If GitHub shows
+# a Node.js deprecation warning, bump to the current major from the Marketplace.
+
+name: ci-cd
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: eu-central-1
+  ECR_REPOSITORY: timecapsule-dev-app
+  ECS_CLUSTER: timecapsule-dev-cluster
+  ECS_SERVICE: timecapsule-dev-service
+  CONTAINER_NAME: app
+
+jobs:
+  test:
+    name: test (lint, build, smoke)
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image tag = short commit hash
+        id: meta
+        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: PHP syntax check (same PHP major as the image)
+        run: |
+          docker run --rm -v "$PWD":/app -w /app php:8.4-cli \
+            sh -c 'find . -name "*.php" -not -path "./vendor/*" -print0 | xargs -0 -n1 php -l'
+
+      - name: composer.json / composer.lock are consistent
+        run: docker run --rm -v "$PWD":/app -w /app composer:2 validate --no-check-publish --no-interaction
+
+      - name: Build image (linux/amd64)
+        run: |
+          docker build --platform linux/amd64 \
+            --build-arg APP_VERSION="${{ steps.meta.outputs.tag }}" \
+            -t "timecapsule:${{ steps.meta.outputs.tag }}" .
+
+      - name: Smoke test (container + PostgreSQL in a second container)
+        run: bash ci/smoke-test.sh "timecapsule:${{ steps.meta.outputs.tag }}" "${{ steps.meta.outputs.tag }}"
+
+      - name: Save the tested image for the deploy job
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save "timecapsule:${{ steps.meta.outputs.tag }}" | gzip -1 > image.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+
+  deploy:
+    name: deploy (ECR + ECS)
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write          # lets the job request the OIDC token for AWS
+    concurrency:
+      group: deploy-dev        # never two releases at the same time
+      cancel-in-progress: false
+    env:
+      IMAGE_TAG: ${{ needs.test.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+
+      - name: Load the tested image
+        run: gunzip -c image.tar.gz | docker load
+
+      - name: AWS credentials via OIDC (no access keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: gha-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Push image to ECR (immutable tag = commit)
+        id: push
+        run: |
+          set -euo pipefail
+          account="$(aws sts get-caller-identity --query Account --output text)"
+          echo "::add-mask::$account"
+          registry="$account.dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          image="$registry/$ECR_REPOSITORY:$IMAGE_TAG"
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" \
+               --image-ids imageTag="$IMAGE_TAG" >/dev/null 2>&1; then
+            echo "Tag $IMAGE_TAG already in ECR (re-run of the same commit) - tags are immutable, not pushing again."
+          else
+            docker tag "timecapsule:$IMAGE_TAG" "$image"
+            docker push "$image"
+          fi
+          echo "### Image \`$ECR_REPOSITORY:$IMAGE_TAG\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Register task definition revision
+        id: taskdef
+        if: vars.ECS_DEPLOY_ENABLED == 'true'
+        run: |
+          set -euo pipefail
+          ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"   # masked in logs
+          sed -e "s/<ACCOUNT_ID>/$ACCOUNT_ID/g" -e "s/<IMAGE_TAG>/$IMAGE_TAG/g" \
+            deploy/ecs/task-definition.json > taskdef.json
+          if grep -q '<[A-Z_]*>' taskdef.json; then echo "::error::unreplaced placeholder"; exit 1; fi
+          arn="$(aws ecs register-task-definition --cli-input-json file://taskdef.json \
+                   --query taskDefinition.taskDefinitionArn --output text)"
+          echo "arn=$arn" >> "$GITHUB_OUTPUT"
+          echo "Registered ${arn##*/}"
+
+      - name: Create/update tables (one-off task with the new image)
+        if: vars.ECS_DEPLOY_ENABLED == 'true'
+        env:
+          TASKDEF_ARN: ${{ steps.taskdef.outputs.arn }}
+        run: |
+          set -euo pipefail
+          # Same subnets / security group / public IP setting as the service itself.
+          net="$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
+                   --query 'services[0].networkConfiguration' --output json)"
+          overrides='{"containerOverrides":[{"name":"'"$CONTAINER_NAME"'","command":["php","bin/init-db.php"],"environment":[{"name":"DB_WAIT_SECONDS","value":"60"}]}]}'
+          task="$(aws ecs run-task --cluster "$ECS_CLUSTER" --launch-type FARGATE \
+                    --task-definition "$TASKDEF_ARN" --network-configuration "$net" \
+                    --overrides "$overrides" --started-by "gha-migrate-$IMAGE_TAG" \
+                    --propagate-tags TASK_DEFINITION \
+                    --query 'tasks[0].taskArn' --output text)"
+          echo "migration task ${task##*/}"
+          aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$task"
+          read -r code reason < <(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$task" \
+                   --query 'tasks[0].[containers[0].exitCode, stoppedReason]' --output text)
+          echo "exit code: $code ($reason)"
+          if [ "$code" != "0" ]; then
+            echo "::error::Schema migration failed - the service was NOT updated. See log group /ecs/timecapsule-dev-app."
+            exit 1
+          fi
+
+      - name: Deploy to ECS and wait for the result
+        if: vars.ECS_DEPLOY_ENABLED == 'true'
+        env:
+          TASKDEF_ARN: ${{ steps.taskdef.outputs.arn }}
+        run: |
+          set -euo pipefail
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" \
+            --task-definition "$TASKDEF_ARN" --query 'service.deployments[0].id' --output text
+          # Do not trust "service is stable" alone: after a circuit-breaker rollback the
+          # service is stable too - on the OLD revision (aws-actions/amazon-ecs-deploy-task-definition#494).
+          # Success = the deployment with OUR task definition is PRIMARY and COMPLETED.
+          for i in $(seq 1 60); do                       # 60 x 15 s = 15 min
+            read -r state reason < <(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
+              --query "services[0].deployments[?taskDefinition=='$TASKDEF_ARN'] | [0].[rolloutState, rolloutStateReason]" \
+              --output text)
+            primary="$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
+              --query "services[0].deployments[?status=='PRIMARY'] | [0].taskDefinition" --output text)"
+            echo "$(date -u +%H:%M:%S) rollout=$state primary=${primary##*/}"
+            if [ "$state" = "COMPLETED" ] && [ "$primary" = "$TASKDEF_ARN" ]; then
+              echo "### Released \`$IMAGE_TAG\` (${TASKDEF_ARN##*/})" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$state" = "FAILED" ] || { [ "$state" = "None" ] && [ "$primary" != "$TASKDEF_ARN" ]; }; then
+              echo "::error::Release $IMAGE_TAG was NOT deployed: $reason. Service rolled back to ${primary##*/}."
+              aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
+                --query 'services[0].events[:8].[createdAt,message]' --output text | sed 's/[0-9]\{12\}/<acct>/g'
+              exit 1
+            fi
+            sleep 15
+          done
+          echo "::error::Timed out waiting for the deployment"
+          exit 1

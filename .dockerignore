@@ -1,12 +1,31 @@
+# Everything that must NOT end up in the image (build context filter).
+# Secrets and local state
 .env
-.git
-.gitignore
-.DS_Store
-README.md
-deploy/
-vendor/
+.env.*
 storage/uploads/*
 !storage/uploads/.gitkeep
 storage/sessions/*
 !storage/sessions/.gitkeep
 storage/*.log
+
+# Built inside the image by Composer
+vendor/
+
+# Repository, CI and documentation (screenshots alone are many MB)
+.git
+.github
+.gitignore
+.dockerignore
+Dockerfile*
+docker-compose*.yml
+compose*.yml
+docs/
+deploy/
+ci/
+tests/
+*.md
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
