@@ -37,6 +37,13 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE INDEX IF NOT EXISTS notifications_user_id_idx ON notifications (user_id);
 
+-- LR7: "sealed" or "opened". At most one notification of each kind per capsule, so an
+-- event delivered twice (SQS is at-least-once) cannot create a second notification.
+-- Rows written before LR7 have no kind and are not checked.
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kind VARCHAR(20);
+CREATE UNIQUE INDEX IF NOT EXISTS notifications_capsule_kind_uniq
+    ON notifications (capsule_id, kind) WHERE kind IS NOT NULL;
+
 -- Built-in "Guest" user, used when AUTH_ENABLED=false.
 -- The password hash is not a valid bcrypt hash, so nobody can log in as guest.
 INSERT INTO users (id, email, password_hash)

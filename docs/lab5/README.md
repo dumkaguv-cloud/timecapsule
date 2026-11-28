@@ -7,131 +7,333 @@
 | ФИО | Дмитрий Головичихин |
 | Группа | IA2403 |
 | Специальность | Informatică aplicată |
-| Уровень | Базовый, часть 1: задания 1–5 |
-| Репозиторий отчёта | [dumkaguv/cloud](https://github.com/dumkaguv/cloud) |
+| Уровень | Продвинутый, задания 1–12 |
+| Приложение | TimeCapsule |
+| Репозиторий | [dumkaguv-cloud/timecapsule](https://github.com/dumkaguv-cloud/timecapsule) |
 | Регион | eu-central-1 (Frankfurt) |
 
-> **Статус:** документ описывает фактически проверенную базовую часть. Несовпадения с формулировкой задания перечислены ниже; они не объявлены выполненными. Пароль и дамп базы в отчёт не включены.
+Все подключения к базам выполнены с `app-server` (VPC ЛР3), терминал открыт через AWS Systems Manager → Session Manager. CloudShell использовался только для команд управления AWS (`aws rds ...`, `aws iam ...`), не для подключения к базам. Пароли хранятся в `~/.pgpass` на сервере и в отчёт не попали.
 
-## Цель и исходное состояние
+### Ограничения бесплатного плана AWS
 
-**Цель:** разместить учебную PostgreSQL в Amazon RDS, ограничить сетевой доступ, проверить реплику для чтения и восстановление на момент времени, затем удалить учебные ресурсы.
+Аккаунт работает на Free plan, и это повлияло на два параметра:
 
-**Контекст:** серверы приложения ЛР3 находятся в `timecapsule-dev-vpc` (`vpc-09b9beee88ce9816c`). Учебная база создана в отдельной `lab5-db-subnets-vpc` (`vpc-092f097eb07ac5b5f`). Подключение с `web-server`/`app-server` поэтому не проверено; SQL выполнялся из VPC-среды CloudShell `lab-5-shell` с группой `lab-5-app-sg`. Это отступление от прямого требования Moodle не использовать CloudShell.
+| Требование задания | Что сделано | Причина |
+| --- | --- | --- |
+| Резервные копии 7 дней | 1 день | `FreeTierRestrictionError: The specified backup retention period exceeds the maximum available to free tier customers` |
+| Реплика и копия одновременно с другими базами | Базы создавались по очереди: не больше двух экземпляров сразу | `InstanceQuotaExceeded: You reached the maximum number of instances available with free plan accounts` |
 
-**Принцип доступа:** RDS не получает публичный адрес; единственное входящее правило SG базы разрешает TCP/5432 от `lab-5-app-sg`. На снимке группы подсетей тег `Lab=lab5` отсутствует.
+Имя `lab5-db-subnets` было занято старой группой подсетей из первой попытки, поэтому учебная группа называется `lab5-db-subnets-lr3`.
 
-## Краткая теория
+# Часть 1. Базовый уровень
 
-Группа подсетей RDS задаёт подсети и зоны, где сервис может разместить экземпляр. Security Group фильтрует подключения; ссылка на группу клиента остаётся действительной при смене его IP. Реплика асинхронно получает изменения и обслуживает чтение. Автоматические резервные копии и журнал транзакций позволяют восстановить базу на выбранный момент в отдельный экземпляр.
+## Задание 1. Размещение и доступ к базе
 
-# Часть 1. Учебная база
+Группа подсетей `lab5-db-subnets-lr3` включает приватные подсети ЛР3 `timecapsule-dev-private-a` (`eu-central-1a`, `10.16.10.0/24`) и `timecapsule-dev-private-b` (`eu-central-1b`, `10.16.11.0/24`) в `timecapsule-dev-vpc`.
 
-## Задание 1. Размещение и доступ
+![Группа подсетей lab5-db-subnets-lr3](screenshots/01-subnet-group.png)
 
-Группа `lab5-db-subnets` содержит две приватные подсети: `lab5-db-subnets-subnet-private1-eu-central-1a` в зоне `eu-central-1a` и `lab5-db-subnets-subnet-private2-eu-central-1b` в `eu-central-1b`. Они находятся в `lab5-db-subnets-vpc`, а не в VPC ЛР3. На предоставленном снимке группа подсетей имеет `Tags (0)`.
+*Рисунок 1.1. Группа подсетей учебной базы: две приватные подсети ЛР3 в разных зонах.*
 
-В EC2 проверена группа базы `lab-5-db-sg` (`sg-00f6a4a0f6293ced1`): у неё одно входящее правило PostgreSQL/TCP `5432` с источником `lab-5-app-sg` (`sg-0632b6d466c0d1071`). Назначение этой группы серверу `web-server`/`app-server` не подтверждено. Снимок правил RDS показывает источник, а точные протокол и порт были прочитаны на странице SG в EC2.
+Созданы две Security Group:
 
-![Две подсети в разных зонах и отсутствие тега](screenshots/01-subnet-group.jpg)
+| SG | Правило | Кому назначена |
+| --- | --- | --- |
+| `lab5-web-sg` (`sg-04d1a90f8c6651d7e`) | входящих правил нет, только исходящие | `app-server` (вторая SG вместе с `timecapsule-dev-web-sg`) |
+| `lab5-rds-sg` (`sg-0f16a4661f7748133`) | TCP 5432 только от `lab5-web-sg` | `lab5-db`, реплика и восстановленная копия |
 
-![Правило группы безопасности базы](screenshots/01-rds-sg-rules-observed.png)
+![Входящее правило lab5-rds-sg](screenshots/01-rds-sg.png)
 
-**Ответы:** ссылка на SG клиента не зависит от смены IP-адреса сервера. Две подсети в разных зонах дают RDS возможность разместить реплику или резервный экземпляр в другой зоне; одна учебная база при этом работает в одной зоне.
+*Рисунок 1.2. Единственное входящее правило базы: PostgreSQL/TCP 5432 с источником `lab5-web-sg`.*
 
-## Задание 2. Учебный экземпляр RDS
+**Почему удобнее SG источника, а не IP?** IP сервера меняется при пересоздании или замене экземпляра, а членство в SG остаётся. Правило «от `lab5-web-sg`» автоматически распространяется на любой сервер с этой группой и не пропускает остальных, даже если они в той же подсети.
 
-Основной экземпляр имеет идентификатор `lab-5-db`, PostgreSQL `18.3`, статус `Available`, класс `db.t4g.micro`, 20 ГиБ gp3 без автоподстройки, шифрование `Enabled`, Single-AZ в `eu-central-1a`. Endpoint: `lab-5-db.cdyoa62yi185.eu-central-1.rds.amazonaws.com:5432`; VPC `lab5-db-subnets-vpc`, группа подсетей `lab5-db-subnets`, SG `lab-5-db-sg`, `Publicly accessible: No`.
+**Зачем две подсети, если база в одной зоне?** RDS требует, чтобы группа подсетей покрывала минимум две зоны: туда можно поместить реплику, резерв Multi-AZ или восстановленную копию. В задании 4 реплика как раз создана во второй зоне `eu-central-1b`.
 
-Фактические имя начальной БД и главный пользователь — `lab_5_db` и `postgres`. Автоматические резервные копии включены на **1 день**, защита от удаления **выключена**. Это отличается от условий задания (`lab5-db`, `lab5`, `dbadmin`, 7 дней, включённая защита). Шаблон Sandbox по текущим данным не подтверждён.
+## Задание 2. База RDS
 
-![Статус, версия, класс и шифрование RDS](screenshots/02-rds-config.jpg)
+`lab5-db`: PostgreSQL 18.3 (последняя версия по умолчанию), `db.t4g.micro`, `gp3` 20 ГиБ без автоувеличения, пользователь `dbadmin`, база `lab5`, `eu-central-1a`, Single-AZ, без публичного доступа, `lab5-rds-sg`, шифрование хранилища и deletion protection включены, резервные копии — 1 день (ограничение Free plan, см. выше). Создана командой `aws rds create-db-instance` с этими параметрами; статус `available` подтверждён `describe-db-instances`:
 
-![Приватный endpoint и сеть RDS](screenshots/02-rds-connectivity-observed.png)
-
-![Фактический срок хранения резервных копий](screenshots/02-rds-backup.jpg)
-
-**Ответы:** ограничение доступа проверяется правилом SG, отсутствием публичного адреса и успешным подключением клиента с разрешённой SG; испытание с `web-server`/`app-server` здесь не выполнено. Зона `eu-central-1a` выбрана для основного экземпляра, вторая зона нужна реплике. Deletion protection блокирует удаление экземпляра через RDS, но не защищает строки от SQL-команды `DELETE`.
-
-## Задание 3. Подключение и таблица
-
-Из VPC-среды CloudShell `lab-5-shell` подключение к приватному endpoint прошло по TLS 1.3. `SELECT version();` вернул PostgreSQL `18.3`; `\conninfo` показал БД `lab_5_db`, пользователя `postgres`, адрес `10.0.131.43` и порт `5432`. Клиент `psql 16.15` предупредил о несовпадении основных версий клиента и сервера, но команды выполнились.
-
-```sql
-CREATE TABLE notes (
-    id SERIAL PRIMARY KEY,
-    body VARCHAR(100) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-INSERT INTO notes (body) VALUES ('first'), ('second'), ('third');
-SELECT * FROM notes;
+```text
+available  lab5-db.cdyoa62yi185.eu-central-1.rds.amazonaws.com  eu-central-1a  1  True  True  False
+           (endpoint, зона, срок бэкапов, DeletionProtection, StorageEncrypted, PubliclyAccessible)
 ```
 
-Создана таблица `notes`; команда `INSERT 0 3` добавила строки `first`, `second`, `third`, и `SELECT * FROM notes` вернул три строки.
+**Как убедиться, что база принимает подключения только с нужного сервера?** Проверить три вещи: `Publicly accessible: No` (у endpoint только приватный адрес), правило SG только от `lab5-web-sg` (рисунок 1.2) и попытка подключения с сервера без этой SG. С `bastion` (у него нет `lab5-web-sg`) подключение к порту 5432 не устанавливается:
 
-![Полученное подключение из CloudShell, версия PostgreSQL и conninfo](screenshots/03-cloudshell-connection.png)
+```text
+$ ssh bastion 'timeout 5 bash -c "</dev/tcp/lab5-db.cdyoa62yi185.eu-central-1.rds.amazonaws.com/5432" && echo open || echo "timeout/closed (exit $?)"'
+ip-10-16-1-161.eu-central-1.compute.internal
+timeout/closed (exit 124)
+```
 
-![Полученные три строки notes в CloudShell](screenshots/03-cloudshell-notes.png)
+С `app-server` (у него есть `lab5-web-sg`) подключение проходит (рисунок 3.1).
 
-**Ограничение:** по заданию подключаться нужно с `web-server` или `app-server`, а CloudShell использовать нельзя. Требуемый путь доступа и сравнение DNS-разрешения endpoint на сервере и локальном компьютере не проверены. Это остаётся существенным несоответствием базовой части.
+**Почему `eu-central-1a`?** Там же работает `app-server`: запросы не пересекают зоны, это быстрее и без платы за межзонный трафик. Вторая зона остаётся для реплики.
+
+**От чего защищает deletion protection?** От удаления экземпляра RDS (консолью, CLI, по ошибке). Не защищает от `DELETE`/`DROP` внутри базы — от этого спасают резервные копии и восстановление на момент времени (задание 5).
+
+## Задание 3. Подключение к базе
+
+С `app-server` под `dbadmin`: `SELECT version()`, `\conninfo`, создание таблицы `notes`, вставка и чтение строк, затем разрешение имени endpoint.
+
+![psql с app-server к lab5-db](screenshots/03-psql-app-server.png)
+
+*Рисунок 3.1. Подключение по TLS 1.3 к `lab5-db` (адрес `10.16.10.10`), PostgreSQL 18.3, таблица `notes` с тремя строками; `dig` на сервере возвращает `10.16.10.10`. Клиент `psql` 16 предупреждает о разнице версий, команды выполняются.*
+
+Разрешение того же имени на моём компьютере:
+
+```text
+PS> Resolve-DnsName lab5-db.cdyoa62yi185.eu-central-1.rds.amazonaws.com -Type A
+Name                                                Type IPAddress
+lab5-db.cdyoa62yi185.eu-central-1.rds.amazonaws.com    A 10.16.10.10
+```
+
+Публичный DNS отдаёт тот же приватный адрес `10.16.10.10`, но из интернета он недоступен: маршрута в VPC нет, а публичного адреса у базы нет.
 
 ## Задание 4. Реплика для чтения
 
-**План:** создать `lab5-db-replica` в `eu-central-1b`, без публичного доступа; проверить `pg_is_in_recovery()` на основной базе и реплике, чтение строк, отказ `INSERT` на реплике, появление `fourth` после записи на основной базе и метрику `ReplicaLag`.
+`lab5-db-replica`: `db.t4g.micro`, `eu-central-1b`, без публичного доступа, `lab5-rds-sg`, создана `aws rds create-db-instance-read-replica`.
 
-**Результат (8 ноября 2026):** реплика `lab5-db-replica` имеет статус `Available`, класс `db.t4g.micro`, зону `eu-central-1b`, источник `lab-5-db`, группу безопасности `lab-5-db-sg` и `Publicly accessible: No`. Endpoint: `lab5-db-replica.cdyoa62yi185.eu-central-1.rds.amazonaws.com:5432`. В `lab-5-shell` из той же VPC с группой `lab-5-app-sg` подключение прошло по TLS 1.3. На реплике `pg_is_in_recovery()` вернул `t`, на основной базе — `f`. Реплика прочитала `first`, `second`, `third`; команда `INSERT INTO notes (body) VALUES ('from replica');` вернула `ERROR: cannot execute INSERT in a read-only transaction`. На основной базе добавлена строка `fourth` (`INSERT 0 1`); затем реплика показала её с `id=4`. В RDS статус репликации — `Replicating`, отставание — `3 Seconds`; график `ReplicaLag` на вкладке Monitoring показывает 3 секунды (время графика — UTC).
+![pg_is_in_recovery, отказ INSERT, строка fourth на реплике](screenshots/04-replica-sql.png)
 
-![Endpoint и зона реплики в RDS](screenshots/04-replica-endpoint.jpg)
+*Рисунок 4.1. На реплике `pg_is_in_recovery() = t`, видны три строки, `INSERT` даёт `cannot execute INSERT in a read-only transaction`; на основной базе `f` и `INSERT 0 1` (`fourth`); затем строка `fourth` появилась на реплике.*
 
-![Приватный доступ и группа безопасности реплики](screenshots/04-replica-private.jpg)
+![Метрика ReplicaLag](screenshots/04-replica-lag.png)
 
-![Режимы основной базы и реплики, отказ INSERT](screenshots/04-replica-sql-recovery.jpg)
+*Рисунок 4.2. `ReplicaLag` реплики в CloudWatch (максимум за минуту): несколько минут после создания реплика догоняла основную базу, затем отставание упало до 0 секунд.*
 
-![Строка fourth на реплике](screenshots/04-replica-sql.jpg)
+**Почему `INSERT` на реплике не выполнился?** Реплика работает в режиме восстановления (`pg_is_in_recovery() = t`) и только применяет журнал изменений основной базы; любая запись в неё запрещена.
 
-![График ReplicaLag](screenshots/04-replica-lag.jpg)
+**Чем реплика для чтения отличается от резерва Multi-AZ?** У реплики свой endpoint, она обслуживает чтение и обновляется асинхронно (есть `ReplicaLag`). Резерв Multi-AZ не принимает запросы, обновляется синхронно и нужен только для автоматического переключения при отказе основной базы.
 
-**Ограничение доказательства:** SQL-команды выполнены из VPC-среды CloudShell, а инструкция ЛР5 требует подключаться с `web-server` или `app-server` и запрещает CloudShell. Кроме того, учебная RDS находится в `lab5-db-subnets-vpc`, тогда как серверы ЛР3 находятся в `timecapsule-dev-vpc`; проверку с сервера приложения пока выполнить нельзя без исправления архитектуры. Скриншоты выше подтверждают поведение RDS, но не заданный путь доступа.
+## Задание 5. Восстановление после ошибки
 
-**Контрольные вопросы:** `INSERT` не выполняется, потому что реплика работает в режиме восстановления и обслуживает только чтение; изменения приходят от основной базы. Реплика для чтения имеет собственный endpoint для `SELECT` и обновляется асинхронно. Резервный экземпляр обычной Multi-AZ-конфигурации предназначен для автоматического переключения при отказе, а не для чтения запросов приложения.
-
-## Задание 5. Восстановление после удаления
-
-**Ход проверки:** записать `SELECT now() AT TIME ZONE 'UTC';`, через минуту удалить строки в основной базе, посмотреть реплику, удалить реплику, дождаться подходящего `Latest restore time` и восстановить `lab5-db-restore` на момент до удаления. После проверки строк копию по заданию следовало удалить; по решению пользователя она оставлена.
-
-| Проверка | Результат |
+| Шаг | Результат |
 | --- | --- |
-| Момент до удаления, UTC | `2026-11-08 15:39:47.244822` |
-| Момент `DELETE`, UTC | `DELETE 4`; следующая проверка времени — `2026-11-08 15:40:59.506445` |
-| Таблица на реплике после `DELETE` | `SELECT * FROM notes ORDER BY id;` → `0 rows` |
-| `Latest restore time` | Сначала было 17:39 (UTC+02:00), то есть до зафиксированного момента. После ожидания RDS показал 19:54:44 (UTC+02:00), и выбранное время стало доступно. |
-| Точка восстановления | `2026-11-08 17:39:47 UTC+02:00` = `2026-11-08 15:39:47 UTC`. Форма RDS принимает секунды без долей; это на 0,244822 секунды раньше записанного `now()`. |
-| Параметры копии | `lab5-db-restore`, `db.t4g.micro`, Single-AZ, `lab5-db-subnets`, VPC `lab5-db-subnets-vpc`, `Public access: No`, SG `lab-5-db-sg`, защита от удаления выключена. |
-| Строки в восстановленной базе | После статуса `Available` подключение к `lab5-db-restore` прошло по TLS 1.3. `SELECT * FROM notes ORDER BY id;` вернул `first`, `second`, `third`, `fourth` — 4 строки. |
-| Итоговое состояние | Реплика удалена. На 8 ноября 2026 в RDS `lab-5-db` и `lab5-db-restore` имеют статус `Available`; копия и основная база оставлены по прямому решению пользователя. |
+| Время до ошибки, `SELECT now() AT TIME ZONE 'UTC'` | `2026-11-26 18:07:07.220352` |
+| `DELETE FROM notes` на основной базе | `DELETE 4` в `18:07:42 UTC` |
+| Таблица на реплике | `0 rows` |
+| Реплика | удалена (`aws rds delete-db-instance ... --skip-final-snapshot`) |
+| `Latest restore time` | сначала `18:02:53 UTC` (раньше нужной точки), через несколько минут `18:07:54 UTC` |
+| Восстановление | `lab5-db-restore` на `2026-11-26 18:07:07 UTC` (в форме консоли `20:07:07 UTC+2:00`), `db.t4g.micro`, Single-AZ, `lab5-db-subnets-lr3`, `lab5-rds-sg`, без публичного доступа и без deletion protection |
+| Строки в копии | `first`, `second`, `third`, `fourth` — 4 строки; в основной базе 0 |
 
-![Время UTC до удаления](screenshots/05-restore-time.jpg)
+![DELETE на основной базе и пустая реплика](screenshots/05-delete-and-replica.png)
 
-![DELETE 4 на основной базе](screenshots/05-delete.jpg)
+*Рисунок 5.1. Время `18:07:07 UTC` записано до ошибки; `DELETE 4` на основной базе; на реплике после этого `0 rows`.*
 
-![Пустая таблица на реплике](screenshots/05-replica-empty.jpg)
+![Форма Restore to point in time](screenshots/05-restore-form.png)
 
-![Время и параметры восстановления](screenshots/05-restore-form.jpg)
+*Рисунок 5.2. Форма восстановления: `Latest restorable time` 20:07:54, выбрано `Custom date and time` 2026/11/26 20:07:07 (UTC+2:00) — это 18:07:07 UTC. Остальные параметры копии заданы в `aws rds restore-db-instance-to-point-in-time` с тем же временем `2026-11-26T18:07:07Z`.*
 
-![Сетевые настройки восстановленной копии](screenshots/05-restore-settings.jpg)
+![Четыре строки в восстановленной копии](screenshots/05-restored-notes.png)
 
-![Создание восстановленной копии](screenshots/05-restore-creating.jpg)
+*Рисунок 5.3. В основной базе 0 строк, в `lab5-db-restore` (`10.16.10.57`) все 4 строки на момент до `DELETE`.*
 
-![Восстановленная копия в состоянии Available](screenshots/05-restore-available.jpg)
+**Почему реплика не спасла данные?** Реплика повторяет все изменения основной базы, включая ошибочный `DELETE`, поэтому через секунды на ней тоже 0 строк. Она защищает от отказа сервера, но не от ошибки в данных.
 
-![Четыре строки после восстановления](screenshots/05-restored-notes.jpg)
+**Почему восстановление создаёт новую базу?** RDS берёт ежедневный снимок и применяет журнал транзакций до выбранной секунды в новом экземпляре. Исходная база продолжает работать, и можно сравнить данные, перенести нужные строки или переключить приложение на копию — откат «на месте» стёр бы всё, что записали после выбранного момента.
 
-![Обе базы оставлены в AWS](screenshots/05-resources-retained.jpg)
+### Завершение части 1
 
-**Контрольные вопросы:** Реплика получает изменения основной базы, включая `DELETE`, поэтому после удаления на ней тоже `0 rows`. Восстановление на момент времени использует резервную копию и журнал изменений до выбранной секунды и создаёт отдельный экземпляр. Основная база остаётся в текущем состоянии, поэтому восстановленные строки можно проверить без перезаписи основной базы.
+`lab5-db-replica`, `lab5-db-restore` и `lab5-db` удалены без финального снимка (`--skip-final-snapshot --delete-automated-backups`; у `lab5-db` перед этим выключена deletion protection). Это было необходимо и из-за лимита Free plan: иначе не создать базу приложения. Группа подсетей `lab5-db-subnets-lr3` и SG `lab5-rds-sg`, `lab5-web-sg` оставлены по решению владельца аккаунта: они бесплатны и сохраняют настроенный контур доступа.
 
-## Завершение и расхождения с заданием
+# Часть 2. Продвинутый уровень
 
-По Moodle в конце части 1 требуется удалить восстановленную копию, основную базу, группу подсетей RDS и SG базы. Пользователь прямо распорядился оставить эти ресурсы. Поэтому заключительная очистка **не выполнена**: обе базы `Available`, группа `lab5-db-subnets` и SG `lab-5-db-sg` остаются. Реплика удалена. Работа двух экземпляров RDS продолжает тарифицироваться AWS.
+| Ресурс | Имя | Параметры |
+| --- | --- | --- |
+| SG базы | `timecapsule-dev-rds-sg` (`sg-0df1450bca0e556a5`) | входящий TCP 5432 только от `timecapsule-dev-web-sg` (SG `app-server`) |
+| Группа подсетей | `timecapsule-dev-db-subnets` | `timecapsule-dev-private-a` + `timecapsule-dev-private-b` |
+| База | `timecapsule-dev-rds` | PostgreSQL 18.3, `db.t4g.micro`, gp3 20 ГиБ, `eu-central-1a`, Single-AZ, без публичного доступа, шифрование, deletion protection, бэкапы 1 день, без `Initial database name` |
+| Политика | `timecapsule-dev-rds-stop` | только `rds:StopDBInstance` на `arn:aws:rds:eu-central-1:<account>:db:timecapsule-dev-rds` |
+| Роль | `timecapsule-dev-scheduler-role` | доверие только `scheduler.amazonaws.com` (с условием `aws:SourceAccount`) |
+| Расписание | `timecapsule-dev-rds-nightly-stop` | `cron(0 23 * * ? *)`, `Europe/Chisinau`, Flexible time window `Off`, цель `RDS StopDBInstance` |
 
-Результаты чтения с реплики, ошибка записи в неё, метрика `ReplicaLag` и восстановление четырёх строк подтверждены. Для строгого соответствия базовому уровню не хватает размещения в VPC ЛР3, подключения с `web-server`/`app-server`, сравнения DNS на сервере и компьютере, заданных имени/пользователя БД, 7-дневного срока backup, включённой защиты от удаления и тега `Lab=lab5`. Эти пункты не подменены результатами CloudShell.
+Всем ресурсам, кроме расписания, заданы теги `Project=timecapsule`, `Environment=dev`, `Owner=dumkaguv`, `Lab=lab5`, `Name=<имя>`.
+
+## Задание 6. База приложения
+
+![Connectivity & security базы приложения](screenshots/06-app-rds-connectivity.png)
+
+*Рисунок 6.1. `timecapsule-dev-rds`: endpoint, `eu-central-1a`, VPC ЛР3, группа подсетей `timecapsule-dev-db-subnets`, SG `timecapsule-dev-rds-sg`, `Publicly accessible: No`.*
+
+**Что выбрал бы иначе для рабочей системы?** Multi-AZ (резерв во второй зоне с автоматическим переключением), срок хранения бэкапов 7–35 дней (на учебном аккаунте Free plan разрешает только 1 день), класс не burstable (`db.m7g`/`db.r7g`) с автоувеличением хранилища, Performance Insights и Enhanced Monitoring, отдельную группу параметров, окно обслуживания в часы минимальной нагрузки, пароль `dbadmin` в Secrets Manager с ротацией. Всё это стоит денег и не нужно для учебной базы, которая работает несколько часов в день.
+
+## Задание 7. Ночная остановка базы
+
+Политика `timecapsule-dev-rds-stop`:
+
+```json
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"rds:StopDBInstance",
+  "Resource":"arn:aws:rds:eu-central-1:<account>:db:timecapsule-dev-rds"}]}
+```
+
+Политика доверия роли `timecapsule-dev-scheduler-role`:
+
+```json
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"scheduler.amazonaws.com"},
+  "Action":"sts:AssumeRole","Condition":{"StringEquals":{"aws:SourceAccount":"<account>"}}}]}
+```
+
+Для проверки расписание сначала создано на ближайшее время: `cron(41 20 * * ? *)`, `Europe/Chisinau`, Flexible time window `Off`, цель `arn:aws:scheduler:::aws-sdk:rds:stopDBInstance` (в консоли — `All APIs` → `Amazon RDS` → `StopDBInstance`) с входом `{"DbInstanceIdentifier": "timecapsule-dev-rds"}`, роль `timecapsule-dev-scheduler-role`.
+
+![Тестовое расписание 20:41](screenshots/07-schedule-test.png)
+
+*Рисунок 7.1. Расписание `timecapsule-dev-rds-nightly-stop`: `Enabled`, часовой пояс `Europe/Chisinau`, cron `41 20 * * ? *`.*
+
+![База перешла в stopping в 20:41](screenshots/07-schedule-fired.png)
+
+*Рисунок 7.2. Опрос статуса базы: до 20:41:24 `available`, в 20:41:45 — `stopping`. Расписание сработало точно в срок.*
+
+![Событие DB instance stopped в Logs & events](screenshots/07-stopped-event.png)
+
+*Рисунок 7.3. `Logs & events` базы: `DB instance stopped` в 20:46 — остановка, запущенная расписанием, завершилась.*
+
+![Событие StopDBInstance в CloudTrail](screenshots/11-cloudtrail-details.png)
+
+*Рисунок 7.4. CloudTrail → Event history: `StopDBInstance` в 20:41:43 (UTC+2), источник `rds.amazonaws.com`, ресурс `timecapsule-dev-rds`, без ошибки.*
+
+![StopDBInstance в CloudTrail от роли расписания](screenshots/11-cloudtrail-stop.png)
+
+*Рисунок 7.5. Запись того же события: вызов сделан ролью `timecapsule-dev-scheduler-role`, `userAgent` — `AmazonEventBridgeScheduler`, параметр `dBInstanceIdentifier: timecapsule-dev-rds`.*
+
+После проверки выражение заменено на ежедневное `cron(0 23 * * ? *)`:
+
+![Расписание на 23:00](screenshots/07-schedule-2300.png)
+
+*Рисунок 7.6. Итоговое расписание: `ENABLED`, `cron(0 23 * * ? *)`, `Europe/Chisinau`, окно `OFF`, цель `rds:stopDBInstance` с `timecapsule-dev-rds`.*
+
+**Зачем расписанию своя роль?** Расписание работает без меня, когда я не залогинен, и у сервиса нет моих учётных данных. Scheduler берёт на себя роль, которой разрешил это я, — это явное, проверяемое (CloudTrail показывает роль) и отзываемое разрешение. Мои права администратора сервису не передаются.
+
+**Почему роль может остановить только одну базу?** Принцип наименьших привилегий: политика разрешает одно действие `rds:StopDBInstance` и один ARN `timecapsule-dev-rds`. Даже если расписание настроят с ошибкой или кто-то изменит его вход, остановить другую базу, удалить или изменить эту роль не сможет.
+
+## Задание 8. Пользователь и база данных
+
+Подключение с `app-server` под `dbadmin` к служебной базе `postgres`:
+
+```sql
+CREATE USER timecapsule;
+GRANT timecapsule TO dbadmin;
+CREATE DATABASE timecapsule OWNER timecapsule;
+```
+
+Пароль пользователю `timecapsule` задан равным `DB_PASSWORD` из `/var/www/timecapsule/.env` — так `.env` менять не пришлось. Вместо интерактивного `\password` он передан из файла переменной `psql` (`ALTER USER timecapsule PASSWORD :'pw'`), чтобы значение не появилось ни на экране, ни в истории.
+
+![Пользователь и база timecapsule](screenshots/08-user-database.png)
+
+*Рисунок 8.1. Подключение под `timecapsule` к базе `timecapsule` по TLS 1.3; владелец базы — `timecapsule`; `dbadmin` входит в роль `timecapsule`; `timecapsule` не суперпользователь.*
+
+**Почему приложению нужен отдельный пользователь, а не `dbadmin`?** Наименьшие привилегии: приложение владеет только своей базой и не может создавать роли, другие базы или менять настройки. Если пароль из `.env` утечёт или в коде найдут SQL-инъекцию, ущерб ограничен одной базой. Пароль приложения можно сменить, не трогая административный.
+
+## Задание 9. Перенос данных
+
+С `app-server` (приложение в это время не открывалось):
+
+```bash
+pg_dump -h db.timecapsule.internal -U timecapsule -d timecapsule --no-owner --no-privileges -f timecapsule.sql
+psql -h timecapsule-dev-rds.cdyoa62yi185.eu-central-1.rds.amazonaws.com -U timecapsule -d timecapsule -f timecapsule.sql
+```
+
+![pg_dump с db-server и загрузка в RDS](screenshots/09-dump-load.png)
+
+*Рисунок 9.1. `db.timecapsule.internal` ещё указывает на `db-server` (`10.16.10.208`); дамп 11 389 байт снят и загружен в RDS без ошибок (последняя команда — `setval`).*
+
+![Количество строк в обеих базах и удаление дампа](screenshots/09-row-counts.png)
+
+*Рисунок 9.2. И в `db-server`, и в `timecapsule-dev-rds`: `users = 6`, `capsules = 7`. Файл `timecapsule.sql` удалён — в нём хеши паролей.*
+
+## Задание 10. Переключение приложения
+
+Запись `db` в приватной зоне `timecapsule.internal` заменена одним пакетом изменений Route 53 (`DELETE` A `10.16.10.208` + `CREATE` CNAME на endpoint RDS, TTL 60). Так в DNS не было промежутка, когда имени нет и отрицательный ответ мог бы закэшироваться.
+
+```text
+$ aws route53 list-resource-record-sets ... (db.timecapsule.internal.)
+CNAME   60   timecapsule-dev-rds.cdyoa62yi185.eu-central-1.rds.amazonaws.com
+```
+
+PHP (`pdo_pgsql`) по умолчанию использует `sslmode=prefer` и сам включает TLS; RDS for PostgreSQL 18 принимает только зашифрованные соединения (`rds.force_ssl=1`), поэтому `/health` = `ok` уже подтверждает шифрование. Перезапуск не потребовался: `.env` не менялся.
+
+![CNAME, health ok](screenshots/10-dns-health.png)
+
+*Рисунок 10.1. `DB_HOST` по-прежнему `db.timecapsule.internal`; `dig` на сервере: CNAME → endpoint RDS → `10.16.10.62`; `/health` → `200 OK`, `db: ok`.*
+
+![Новая капсула в приложении](screenshots/10-app-capsules.jpg)
+
+*Рисунок 10.2. Капсула «ЛР5: первая капсула в RDS» создана через приложение после переключения.*
+
+![Новая капсула в таблице capsules в RDS](screenshots/10-capsule-rds.png)
+
+*Рисунок 10.3. Капсула №9 найдена в таблице `capsules` базы `timecapsule-dev-rds`.*
+
+`db-server` остановлен:
+
+![db-server в состоянии Stopped](screenshots/10-db-server-stopped.png)
+
+*Рисунок 10.4. `timecapsule-dev-db` — `Stopped`, `app-server` и `bastion` работают.*
+
+![Приложение работает без db-server](screenshots/10-app-without-db-server.jpg)
+
+*Рисунок 10.5. При остановленном `db-server` приложение открывает капсулу №9: все данные идут из RDS.*
+
+По заданию после проверки `db-server` нужно удалить. Владелец аккаунта решил пока оставить его остановленным как резервную копию данных ЛР3. Работа остановленного экземпляра не оплачивается, плата идёт только за его EBS-том.
+
+**Почему не пришлось менять `DB_HOST`?** Приложение обращается к имени `db.timecapsule.internal`, а не к адресу. Поменялась только DNS-запись — с A на `db-server` на CNAME на endpoint RDS, — и приложение при следующем подключении попало в новую базу.
+
+**Какие обязанности перешли к AWS, а какие остались?** К AWS перешли: установка и обновление PostgreSQL и ОС (в окно обслуживания), автоматические резервные копии и восстановление на момент времени, замена отказавшего оборудования, мониторинг экземпляра, шифрование хранилища. За мной остались: схема и данные, пользователи и права в базе, сетевой доступ (SG, подсети), выбор класса и размера, расписание остановки и контроль расходов, проверка восстановления и доступность приложения.
+
+## Задание 11. Обслуживание базы
+
+**Остановка.** Базу остановило расписание в 20:41 (задание 7). Пока она останавливалась и была остановлена, приложение отвечало ошибкой подключения к базе:
+
+![health 500 при остановленной базе](screenshots/11-stopped-health.png)
+
+*Рисунок 11.1. `/health` → `500 Internal Server Error`, `db: error` — база останавливается.*
+
+![Страница приложения при остановленной базе](screenshots/11-stopped-app.jpg)
+
+*Рисунок 11.2. Главная страница: «500 Something went wrong. Cannot connect to the database».*
+
+**Запуск.** Повторный вызов `StopDBInstance` для уже остановленной базы — то же, что сделало бы расписание, — завершается ошибкой, затем база запущена:
+
+![InvalidDBInstanceState и запуск базы](screenshots/11-stop-error-start.png)
+
+*Рисунок 11.3. `InvalidDBInstanceState: Instance timecapsule-dev-rds is not in available state`; `start-db-instance` → `starting`.*
+
+**Перезагрузка.** После запуска (`available` в 20:50:30, endpoint не изменился) база перезагружена, а на `app-server` каждые 2 секунды опрашивался `/health`:
+
+![health во время перезагрузки](screenshots/11-reboot-health.png)
+
+*Рисунок 11.4. До перезагрузки CNAME указывает на тот же endpoint и `10.16.10.62`, `/health` = `ok`. Во время перезагрузки 5 ответов `500` (20:51:09–20:51:17), с 20:51:19 снова `200`: простой около 10 секунд.*
+
+![События базы в Logs & events](screenshots/11-events.png)
+
+*Рисунок 11.5. `Logs & events`: создание и первый бэкап, смена пароля, `DB instance stopped` (20:46), восстановление после остановки и `DB instance started` (20:48), `DB instance shutdown` / `restarted` (20:51 — перезагрузка).*
+
+**Что показывал `/health` во время перезагрузки?** Около 10 секунд — `500` с `db: error` (подключиться нельзя), затем снова `200 ok`. Приложение само восстановилось: PHP открывает новое соединение на каждый запрос.
+
+**Изменился ли endpoint после остановки и запуска?** Нет: имя `timecapsule-dev-rds.cdyoa62yi185.eu-central-1.rds.amazonaws.com` и адрес `10.16.10.62` остались прежними. Даже если бы изменился IP, приложение его не хранит — оно обращается к CNAME.
+
+**Какую ошибку получает расписание, если база уже остановлена?** `InvalidDBInstanceState` («not in available state», рисунок 11.3). Ничего не ломается, но вызов считается неудачным; у Scheduler нет истории запусков, такие ошибки видны только в CloudTrail.
+
+## Задание 12. Архитектура и решение
+
+![Архитектура TimeCapsule после ЛР5](architecture.svg)
+
+*Рисунок 12.1. `app-server` в `public-a` обращается к `timecapsule-dev-rds` в `private-a` по имени `db.timecapsule.internal` (CNAME на endpoint); `db-server` остановлен; EventBridge Scheduler от имени `timecapsule-dev-scheduler-role` каждый вечер вызывает `StopDBInstance`; вложения остаются в S3.*
+
+Решение записано в [ADR-0004](../adr/0004-database-hosting.md): сравнение PostgreSQL на EC2, RDS Single-AZ, RDS Multi-AZ и Aurora, выбор RDS Single-AZ и последствия — частота бэкапов и возможная потеря данных, стоимость и что происходит после 7 дней остановки, как приложение находит базу и что будет при отказе `eu-central-1a`.
+
+## Завершение работы
+
+- Учебные базы части 1 удалены; группа подсетей `lab5-db-subnets-lr3` и SG `lab5-rds-sg`, `lab5-web-sg` оставлены по решению владельца аккаунта.
+- `timecapsule-dev-rds` остановлена (`aws rds stop-db-instance`); каждый вечер её снова остановит расписание, если AWS запустит её через 7 дней.
+- `app-server`, `bastion` и `db-server` остановлены.
+- Для терминала на `app-server` к роли `timecapsule-dev-app-role` добавлена управляемая политика `AmazonSSMManagedInstanceCore` (Session Manager без открытия входящих портов).
+
+## Ответы для защиты
+
+1. **Как проходит запрос от браузера до базы?** Браузер → Elastic IP `app-server` по HTTP/80 (Security Group `timecapsule-dev-web-sg` пропускает 80) → nginx → PHP-FPM. Приложение проверяет сессию пользователя, затем резолвит `db.timecapsule.internal` через DNS VPC: приватная зона Route 53 (видна только внутри VPC) возвращает CNAME → endpoint RDS → приватный IP `10.16.10.62`. Соединение TCP 5432 проходит маршрутизацию внутри VPC (`local`), SG базы `timecapsule-dev-rds-sg` пропускает его только потому, что источник — в `timecapsule-dev-web-sg`. Дальше TLS (RDS требует шифрование) и проверка пароля пользователя `timecapsule`; права в PostgreSQL ограничены его базой.
+2. **Чем репликация отличается от резервного копирования?** Реплика — живая копия, которая сразу повторяет все изменения, включая ошибки: после `DELETE` на реплике тоже 0 строк (задание 5). Она помогает читать нагрузку и пережить отказ сервера. Резервная копия — снимок и журнал за прошлое; из неё можно вернуться на момент до ошибки (восстановлены 4 строки), но это новый экземпляр и минуты на восстановление.
+3. **Как пережить отказ зоны `eu-central-1a` и сколько это стоит?** Включить Multi-AZ: синхронный резерв в `eu-central-1b` (подсеть `private-b` уже в группе подсетей), автоматическое переключение за 1–2 минуты при том же endpoint. Цена — примерно вдвое дороже экземпляр и хранилище (≈ $0,038/ч вместо $0,019/ч и ≈ $5,2 вместо $2,6 в месяц за хранилище). Плюс второй `app-server` в `public-b` за балансировщиком, иначе отказ зоны всё равно уронит приложение. Без Multi-AZ — ручное восстановление из бэкапа во вторую зону и смена CNAME: дешевле, но простой и потеря до ~5 минут данных.
+4. **Как решена проблема автоматического запуска через 7 дней?** Расписанием EventBridge Scheduler `cron(0 23 * * ? *)` в `Europe/Chisinau`: каждый вечер вызывается `StopDBInstance`. Если AWS через 7 дней запустит базу, в тот же вечер она снова будет остановлена. Если база уже остановлена, вызов просто вернёт `InvalidDBInstanceState`.

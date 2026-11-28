@@ -13,13 +13,13 @@
 | Регион | eu-central-1 (Frankfurt) |
 | Бакет | `timecapsule-dev-uploads-dumkaguv` |
 
-> Ссылки на PNG с надписью «Скриншот будет добавлен» обозначают отсутствующий снимок, а не подтверждённый результат. Дополнительные результаты фактических проверок 31.10.2026 сохранены в [журнале проверок](evidence/2026-10-31-aws-checks.md). Файлы приложения находятся в этом репозитории.
+> Основные проверки выполнены 31.10.2026, текстовые результаты — в [журнале проверок](evidence/2026-10-31-aws-checks.md). Снимки терминала заданий 7, 9, 10, 12 и 13 сделаны повторно 26.11.2026 в терминале app-server (AWS Systems Manager → Session Manager) и в CloudShell. Файлы приложения находятся в этом репозитории.
 
 ## Цель и исходное состояние
 
 **Цель:** хранить вложения TimeCapsule в закрытом бакете S3, управлять версиями, жизненным циклом и доступом; для продвинутого уровня перенести файлы с диска app-server в S3.
 
-**Исходное состояние из ЛР3:** TimeCapsule — PHP приложение на app-server в публичной подсети VPC `10.16.0.0/16`; PostgreSQL вынесен на db-server в приватной подсети, доступ к серверам идёт через bastion. До перехода на S3 вложения лежали на диске app-server в `/var/www/timecapsule/storage/uploads` (см. [отчёт ЛР3](https://github.com/dumkaguv/cloud/blob/main/lab_3/readme.md) и [ADR о размещении БД](https://github.com/dumkaguv/cloud/blob/main/lab_2/open_capsules_php_functional/docs/adr/0002-database-placement.md)).
+**Исходное состояние из ЛР3:** TimeCapsule — PHP приложение на app-server в публичной подсети VPC `10.16.0.0/16`; PostgreSQL вынесен на db-server в приватной подсети, доступ к серверам идёт через bastion. До перехода на S3 вложения лежали на диске app-server в `/var/www/timecapsule/storage/uploads` (см. [отчёт ЛР3](https://github.com/dumkaguv/cloud/blob/main/lab_3/readme.md) и [ADR о размещении БД](../adr/0002-database-placement.md)).
 
 **Именование и теги:** `Project=timecapsule`, `Environment=dev`, `Lab=lab4`, `Owner=dumkaguv`, `Name=<полное имя ресурса>`. Наличие тегов на каждом AWS ресурсе требует отдельного снимка или вывода CLI.
 
@@ -47,7 +47,11 @@
 
 ![В корне бакета видны префиксы uploads и backups](screenshots/01-bucket.png)
 
+*В корне бакета видны префиксы uploads и backups.*
+
 ![Ключ, ETag и Object URL картинки в консоли S3](screenshots/01-image-properties.png)
+
+*Ключ, ETag и Object URL картинки в консоли S3.*
 
 При открытии прямого Object URL браузер получил `AccessDenied`.
 
@@ -99,6 +103,8 @@
 
 ![Три варианта aws s3 ls в CloudShell](screenshots/02-ls.png)
 
+*Три варианта aws s3 ls в CloudShell.*
+
 ![Ответ head-object для image.webp](screenshots/02-head-object.png)
 
 **Контрольные вопросы:**
@@ -149,7 +155,7 @@
 
 ```text
 aws: [ERROR]: An error occurred (AccessDenied) when calling the ListObjectsV2 operation:
-User: arn:aws:iam::274520456264:user/dumkaguv is not authorized to perform:
+User: arn:aws:iam::<account-id>:user/dumkaguv is not authorized to perform:
 s3:ListBucket on resource: "arn:aws:s3:::timecapsule-dev-uploads-dumkaguv"
 with an explicit deny in a resource-based policy
 ```
@@ -180,9 +186,15 @@ with an explicit deny in a resource-based policy
 
 ![Статус Bucket Versioning: Enabled](screenshots/04-versioning-enabled.png)
 
+*Статус Bucket Versioning: Enabled.*
+
 ![Ранний список двух версий notes.txt](screenshots/04-history-v1-v2.png)
 
+*Ранний список двух версий notes.txt.*
+
 ![Новый маркер удаления с собственным Version ID и сохранённая версия notes.txt](screenshots/04-delete-marker.png)
+
+*Новый маркер удаления с собственным Version ID и сохранённая версия notes.txt.*
 
 ![Ранняя версия notes.txt стала текущей после отката](screenshots/04-rollback-v1.png)
 
@@ -217,9 +229,15 @@ with an explicit deny in a resource-based policy
 
 ![Изображение открыто по подписанной ссылке](screenshots/06-presigned-urls.png)
 
+*Изображение открыто по подписанной ссылке.*
+
 ![Подписанная ссылка CLI для photo.txt вернула HTTP 200](screenshots/06-presigned-cli.png)
 
+*Подписанная ссылка CLI для photo.txt вернула HTTP 200.*
+
 ![Ошибка SignatureDoesNotMatch после изменения ключа](screenshots/06-signature-error.png)
+
+*Ошибка SignatureDoesNotMatch после изменения ключа.*
 
 ![Ответ AccessDenied после истечения срока ссылки](screenshots/06-expired-url.png)
 
@@ -234,11 +252,13 @@ with an explicit deny in a resource-based policy
 
 ## Задание 7. Политика приложения
 
-**Политика `timecapsule-dev-app-s3`:** [исходный JSON](../../docs/lab4/iam-policy-initial.json). `ListBucket` разрешён только с `s3:prefix = uploads/*` для ARN бакета; `GetObject`, `PutObject`, `DeleteObject` разрешены только для ARN `uploads/*`. Прав на `backups/`, `ListBucketVersions` и `DeleteObjectVersion` нет.
+**Политика `timecapsule-dev-app-s3`:** [исходный JSON](iam-policy-initial.json). `ListBucket` разрешён только с `s3:prefix = uploads/*` для ARN бакета; `GetObject`, `PutObject`, `DeleteObject` разрешены только для ARN `uploads/*`. Прав на `backups/`, `ListBucketVersions` и `DeleteObjectVersion` нет.
 
-**Проверка IAM 31.10:** политика существует по ARN `arn:aws:iam::274520456264:policy/timecapsule-dev-app-s3`; исходная версия `v1` соответствовала локальному JSON. Теги политики: `Project=timecapsule`, `Environment=dev`, `Owner=dumkaguv`, `Lab=lab4`, `Name=timecapsule-dev-app-s3`. Политика прикреплена к тестовой и серверной ролям. Позже в задании 13 версия по умолчанию изменена на `v2`. Скриншот `07-app-policy.png` остаётся заглушкой; текстовые результаты приведены в [журнале](evidence/2026-10-31-aws-checks.md).
+**Проверка IAM:** политика `timecapsule-dev-app-s3` имеет теги `Project=timecapsule`, `Environment=dev`, `Owner=dumkaguv`, `Lab=lab4`, `Name=timecapsule-dev-app-s3` и прикреплена к тестовой и серверной ролям. Ниже — документ исходной версии `v1`, выведенный `aws iam get-policy-version`; в задании 13 по умолчанию назначена версия `v2` без `ListBucket`.
 
-![Политика приложения — скриншот ожидается](screenshots/07-app-policy.png)
+![Документ политики приложения v1](screenshots/07-app-policy.png)
+
+*Рисунок 7.1. Документ политики `timecapsule-dev-app-s3` версии v1: `ListBucket` только с префиксом `uploads/*`, `Put/Get/DeleteObject` только для `uploads/*`.*
 
 **Контрольные вопросы:**
 
@@ -247,19 +267,21 @@ with an explicit deny in a resource-based policy
 
 ## Задание 8. Проверка прав через тестовую роль
 
-**Тестовая роль:** `timecapsule-dev-s3-tester` (`arn:aws:iam::274520456264:role/timecapsule-dev-s3-tester`) доверяет аккаунту `274520456264`; к ней прикреплена `timecapsule-dev-app-s3`, дополнительных inline-политик нет. Проверки выполнены до сокращения политики, с исходной версией `v1`. [Снимок карточки роли](screenshots/08-tester-role.png) показывает прикреплённую политику.
+**Тестовая роль:** `timecapsule-dev-s3-tester` (`arn:aws:iam::<account-id>:role/timecapsule-dev-s3-tester`) доверяет аккаунту `<account-id>`; к ней прикреплена `timecapsule-dev-app-s3`, дополнительных inline-политик нет. Проверки выполнены до сокращения политики, с исходной версией `v1`. [Снимок карточки роли](screenshots/08-tester-role.png) показывает прикреплённую политику.
 
 ![Тестовая роль с единственной политикой приложения](screenshots/08-tester-role.png)
 
 **`aws sts get-caller-identity` после `assume-role`:**
 
 ```text
-arn:aws:sts::274520456264:assumed-role/timecapsule-dev-s3-tester/lab4-verify
+arn:aws:sts::<account-id>:assumed-role/timecapsule-dev-s3-tester/lab4-verify
 ```
 
 На [снимке раннего прогона](screenshots/08-tester-identity.png) видна другая сессия той же роли с именем `lab4`; таблица ниже относится к повторной проверке 31.10 с именем `lab4-verify`.
 
 ![Личность тестовой роли в раннем прогоне](screenshots/08-tester-identity.png)
+
+*Личность тестовой роли в раннем прогоне.*
 
 Проверка проведена с тестовым ключом `uploads/lab4-role-test-20261031.txt`. Его версия `y.Yh0sl5rISlnT.D43lZsz.NHFI0BADM` и маркер обычного удаления `76WnE2Oqp.fF3FPNwfH10ftKhOYphL7c` подтверждены `list-object-versions` от IAM-пользователя после выхода из роли. Временные переменные STS удалены из CloudShell.
 
@@ -294,25 +316,18 @@ arn:aws:sts::274520456264:assumed-role/timecapsule-dev-s3-tester/lab4-verify
 
 ![IAM роль и обязательный IMDSv2 в карточке app-server](screenshots/09-server-role.png)
 
-**`aws sts get-caller-identity` на app-server:**
+**Проверка на app-server.** Имя бакета сохранено в `~/.bashrc`, затем выполнены три команды из задания. Для этого снимка на время проверки была временно включена версия политики `v1` (с `ListBucket`), после снимков заданий 9–10 по умолчанию снова назначена `v2`.
 
-```text
-arn:aws:sts::274520456264:assumed-role/timecapsule-dev-app-role/i-012cb83b9091855bb
+```bash
+echo 'export BUCKET=timecapsule-dev-uploads-dumkaguv' >> ~/.bashrc && source ~/.bashrc
+aws sts get-caller-identity
+aws s3 ls s3://$BUCKET/uploads/
+aws s3 ls s3://$BUCKET/backups/
 ```
 
-**`aws s3 ls s3://$BUCKET/uploads/` на app-server:**
+![sts get-caller-identity и списки uploads/ и backups/ на app-server](screenshots/09-server-access.png)
 
-```text
-Список доступен до перехода на версию политики v2; видны, среди прочего, uploads/3e0a94bdae459ce76bc942fd6fc12a62.webp и новые тестовые файлы.
-```
-
-**`aws s3 ls s3://$BUCKET/backups/` на app-server:**
-
-```text
-AccessDenied: для роли не разрешён префикс backups/.
-```
-
-![Личность роли и доступ к S3 на app-server — скриншот ожидается](screenshots/09-server-access.png)
+*Рисунок 9.2. На app-server CLI работает от сессии роли `timecapsule-dev-app-role/i-012cb83b9091855bb`; список `uploads/` разрешён, `backups/` — `AccessDenied`.*
 
 **Контрольные вопросы:**
 
@@ -324,34 +339,22 @@ AccessDenied: для роли не разрешён префикс backups/.
 
 **Путь исходных вложений:** `/var/www/timecapsule/storage/uploads` на app-server. В этом развёртывании приложение находится непосредственно в `/var/www/timecapsule`, без каталога `current`.
 
-**Первый `aws s3 sync ... --dryrun`:** исторический вывод не сохранён; файл `10-dryrun.png` пока заглушка.
+Первый перенос был выполнен 25.10, но его вывод тогда не сохранили. 26.11 перенос повторён для отчёта: исходное вложение ЛР2 `3e0a94bdae459ce76bc942fd6fc12a62.webp` возвращено в `storage/uploads` из резервной копии на компьютере, политика роли временно переключена на `v1`.
 
-```text
-Нет сохранённого вывода.
-```
+![sync --dryrun и настоящий sync с app-server](screenshots/10-sync.png)
 
-**Перенос `aws s3 sync ...`:** исторический вывод не сохранён; файл `10-sync.png` пока заглушка. Сравнение от 31.10 подтвердило наличие в S3 объекта, соответствующего локальному файлу по имени и размеру, но не устанавливает команду, которой его загрузили.
+*Рисунок 10.1. В локальной папке один файл ЛР2; `--dryrun` показывает, что он будет загружен, настоящий `sync` загружает его в `uploads/`.*
 
-```text
-Нет сохранённого вывода.
-```
+![Повторный --dryrun, Content-Type и его исправление](screenshots/10-dryrun.png)
 
-![Перенос вложений в S3 — скриншот ожидается](screenshots/10-sync.png)
+*Рисунок 10.2. Повторный `--dryrun` ничего не выводит — файл уже в бакете. `sync` на Amazon Linux записал `binary/octet-stream`: CLI не знает тип `.webp`. Объект перезаписан командой `aws s3 cp ... --content-type image/webp`, после чего `head-object` показывает `image/webp`.*
 
-**Объект в S3 и его Content-Type:**
-
-```text
-На [снимке свойств объекта](screenshots/10-object-full.png) виден ключ `uploads/3e0a94bdae459ce76bc942fd6fc12a62.webp`, размер 13,4 КБ, SSE-S3 и `Content-Type: image/webp` на 25.10.2026. [Отдельный снимок метаданных](screenshots/10-content-type.png) подтверждает тот же Content-Type. Эти снимки не доказывают способ загрузки, первоначальный MIME тип или результат повторного `sync --dryrun`.
-```
-
-**Повторный `sync --dryrun` 31.10:** команда с `--exclude .gitkeep` завершилась с кодом 0 и не вывела ни одной операции; локальный файл и соответствующий объект S3 имеют размер 13 702 байта. Проверка выполнена до временного перемещения локального каталога.
-
-![Повторная проверка sync и Content-Type — скриншот ожидается](screenshots/10-dryrun.png)
+[Свойства объекта в консоли](screenshots/10-object-full.png) и [метаданные](screenshots/10-content-type.png) от 25.10 тоже показывают `Content-Type: image/webp`.
 
 **Контрольные вопросы:**
 
-1. Повторный `--dryrun` показал отсутствие операций на 31.10. Первоначальный перенос и его вывод не задокументированы.
-2. Для сравнения объектов CLI нужна возможность `s3:ListBucket`, для записи — `s3:PutObject`. Чтение исходного файла выполняется с локального диска и не требует `s3:GetObject`. После снятия `ListBucket` роль приложения больше не предназначена для запуска `sync`.
+1. Да, прав политики `v1` хватило. Пустой повторный `--dryrun` (рисунок 10.2) означает, что все файлы уже в бакете.
+2. `sync` использовал `s3:ListBucket` (чтобы сравнить локальные файлы с объектами под `uploads/`) и `s3:PutObject` (чтобы загрузить новый файл). Исходный файл читается с локального диска, `s3:GetObject` не нужен. Поэтому после удаления `ListBucket` в задании 13 роль приложения больше не может запускать `sync`.
 
 ## Задание 11. Модуль хранения на S3
 
@@ -373,24 +376,32 @@ AccessDenied: для роли не разрешён префикс backups/.
 
 **Доказательства:**
 
-- [x] Новые объекты через приложение: `uploads/51838cddcf4f5f45cdf00ef598ca9d67.png` — 210 309 байт, `image/png`; `uploads/40ed6bc7637b8001b326efc4c789d805.pdf` — 589 байт, `application/pdf`. Оба объекта имеют `AES256`; `12-new-objects.png` пока заглушка, данные из CLI в [журнале](evidence/2026-10-31-aws-checks.md).
-- [x] Открытая капсула №7 показала изображение `architecture.png` размером 1820×990. Прямой переход по `/capsules/7/file` привёл в S3 к ключу `uploads/4e07678c3c46a9460b31882611f04bea.png`; URL содержал `X-Amz-Algorithm=AWS4-HMAC-SHA256`, `X-Amz-Date=20261031T134941Z`, `X-Amz-Expires=300` и параметры подписи. Полный действующий URL не сохранён. [Снимок полученного изображения](screenshots/12-presigned-browser.jpg) не показывает адресную строку; `12-presigned-browser.png` остаётся заглушкой.
+- [x] Новые объекты через приложение: `uploads/51838cddcf4f5f45cdf00ef598ca9d67.png` — 210 309 байт, `image/png`; `uploads/40ed6bc7637b8001b326efc4c789d805.pdf` — 589 байт, `application/pdf`. Оба объекта имеют `AES256` (данные CLI в [журнале](evidence/2026-10-31-aws-checks.md)). Список объектов в консоли — на рисунке 12.1.
+- [x] Открытая капсула №7 показала изображение `architecture.png` размером 1820×990. Прямой переход по `/capsules/7/file` привёл в S3 к ключу `uploads/4e07678c3c46a9460b31882611f04bea.png`; URL содержал `X-Amz-Algorithm=AWS4-HMAC-SHA256`, `X-Amz-Date=20261031T134941Z`, `X-Amz-Expires=300` и параметры подписи. 26.11 то же повторено для капсулы №8: `/capsules/8/file` перенаправил браузер на `https://timecapsule-dev-uploads-dumkaguv.s3.eu-central-1.amazonaws.com/uploads/a661530ae3a7f55f91babee21bec27bf.png?response-content-type=image%2Fpng&response-content-disposition=inline%3B%20filename%3D%22architecture.png%22...&X-Amz-Algorithm=...&X-Amz-Expires=...&X-Amz-Signature=…` (подпись и токен удалены).
 - [ ] На открытой капсуле №5 есть ссылка `Download lab4-test.pdf`; браузерная проверка фактической загрузки заблокирована клиентом, имя скачанного файла не подтверждено.
 - [x] Старый файл `3e0a94bdae459ce76bc942fd6fc12a62.webp` прочитан из S3 ролью app-server после переноса локального каталога; SHA256 совпал с временной копией (`56c0d131ae52b0f19dc2b18cc152e882a26a7b65302eeb32aea36f42f4fd04d3`). Для сквозной проверки тестовая открытая капсула №7 временно указывала на этот старый ключ: `/capsules/7/file` показал `old-lab2.webp` размером 310×301. Затем запись №7 восстановлена на исходный тестовый PNG (1820×990). Исходная непубличная капсула ЛР2 через её владельца не проверялась.
 - [x] Повторное открытие той же ссылки после пяти минут вернуло XML `AccessDenied` с `Request has expired`: время истечения `2026-10-31T13:54:41Z`, время ответа S3 `2026-10-31T13:55:00Z`. [Снимок ответа](screenshots/12-expired-url.jpg).
 - [x] Через приложение удалена только тестовая капсула №5. `list-object-versions` показал прежнюю версию PDF `My2fg.2bmgCjXKM4GJiKx9birLcdaUrd` (589 байт, `IsLatest=false`) и текущий маркер удаления `dUbycZCodxOlQsgBWYAOJSIpi8PicHTA`. [Снимок CloudShell](screenshots/12-delete-marker.jpg).
 
+![Новые объекты под uploads/ в консоли S3](screenshots/12-new-objects.png)
+
+*Рисунок 12.1. Объекты `uploads/`, отсортированные по дате: сверху вложение капсулы №8 (PNG, 26.11), ниже вложения тестовых капсул от 31.10 (PNG и PDF).*
+
 ![Запечатанная капсула и подвал LR4](screenshots/12-image-sealed.png)
+
+*Рисунок 12.2. Запечатанная капсула; в подвале — `Files: S3 timecapsule-dev-uploads-dumkaguv` и версия `LR4`.*
 
 ![Изображение, открытое через подписанный URL S3](screenshots/12-presigned-browser.jpg)
 
-![Новые объекты и Content-Type — скриншот ожидается](screenshots/12-new-objects.png)
-
-![Открытие вложения через S3 — скриншот ожидается](screenshots/12-presigned-browser.png)
+*Рисунок 12.3. Картинка капсулы открыта в отдельной вкладке по подписанному URL S3.*
 
 ![Ответ AccessDenied после истечения пятиминутной ссылки](screenshots/12-expired-url.jpg)
 
+*Рисунок 12.4. Та же ссылка через 5 минут: S3 отвечает `AccessDenied` / `Request has expired`.*
+
 ![Версия PDF и маркер удаления после удаления тестовой капсулы](screenshots/12-delete-marker.jpg)
+
+*Рисунок 12.5. После удаления капсулы №5 у PDF остались прежняя версия и маркер удаления.*
 
 **Контрольные вопросы:**
 
@@ -399,35 +410,31 @@ AccessDenied: для роли не разрешён префикс backups/.
 
 ## Задание 13. Сервер без состояния
 
-**Проверка после перемещения `storage/uploads`:** каталог на app-server был перенесён в `/var/www/timecapsule/storage/uploads.lab4-backup-20261031`; путь `/var/www/timecapsule/storage/uploads` отсутствовал. После перемещения и сокращения IAM-прав приложение создало капсулу №6 и записало новый PDF объект `uploads/73dd8c96c224973a5fdf08180cf15971.pdf` (589 байт, `application/pdf`, `AES256`). Старый файл прочитан из S3 ролью сервера, совпал по SHA256 с локальной копией и открылся через маршрут приложения из временно перенастроенной тестовой капсулы №7. Затем исходная запись №7 восстановлена, а временная локальная копия удалена. Оба пути локального хранения отсутствуют.
+**Перемещение локальных файлов.** 31.10 каталог `storage/uploads` был перенесён, после чего приложение создало капсулу №6 с PDF `uploads/73dd8c96c224973a5fdf08180cf15971.pdf` и открыло старое вложение из S3. 26.11 проверка повторена с командой из задания, теперь со снимками:
 
-![Приложение работает без локальных вложений — скриншот ожидается](screenshots/13-without-local-files.png)
-
-**Политика после удаления `s3:ListBucket`:** [итоговый JSON](../../docs/lab4/iam-policy-final.json) оставляет `GetObject`, `PutObject`, `DeleteObject` для `uploads/*`. В IAM создана версия `v2` и назначена по умолчанию. После переключения роль не может перечислять объекты, но прочитала существующий объект и сохранила новый через приложение.
-
-**`aws s3 ls s3://$BUCKET/uploads/` на app-server:**
-
-```text
-AccessDenied при ListObjectsV2: у роли нет разрешения s3:ListBucket.
+```bash
+sudo mv /var/www/timecapsule/storage/uploads ~/uploads-backup
 ```
 
-![Отказ ListBucket после сокращения прав — скриншот ожидается](screenshots/13-no-list.png)
+После этого создана капсула №8 с картинкой. Она открылась, картинка пришла из S3 (объект `uploads/a661530ae3a7f55f91babee21bec27bf.png`, рисунок 12.1). Затем резервная копия удалена.
 
-**Запрос отсутствующего объекта на app-server:**
+![Капсула с картинкой после удаления локальной папки](screenshots/13-without-local-files-app.jpg)
 
-```text
-AccessDenied (403) при GetObject uploads/lab4-missing-20261031.txt.
-```
+*Рисунок 13.1. Капсула №8 создана и открыта после перемещения `storage/uploads`; картинка отдаётся из S3, в подвале — бакет S3.*
 
-**Тот же запрос в CloudShell:**
+![storage без uploads, health ok, удаление резервной копии](screenshots/13-without-local-files.png)
 
-```text
-NoSuchKey (404) при GetObject uploads/lab4-missing-20261031.txt.
-```
+*Рисунок 13.2. В `storage/` осталась только папка `sessions`, `/health` отвечает `ok`, копия `~/uploads-backup` удалена.*
 
-![Ответы на запрос отсутствующего объекта — скриншот ожидается](screenshots/13-missing-object.png)
+**Политика после удаления `s3:ListBucket`:** [итоговый JSON](iam-policy-final.json) оставляет `GetObject`, `PutObject`, `DeleteObject` для `uploads/*`. В IAM создана версия `v2` и назначена по умолчанию. Приложение продолжает читать и записывать вложения (рисунок 13.1), а список объектов роли больше недоступен.
 
-![CloudShell: NoSuchKey для отсутствующего ключа и версия v2 политики](screenshots/13-missing-object.jpg)
+![AccessDenied на список и 403 на отсутствующий объект на app-server](screenshots/13-no-list.png)
+
+*Рисунок 13.3. На app-server с политикой v2: `aws s3 ls s3://$BUCKET/uploads/` → `AccessDenied` (нет `s3:ListBucket`), `aws s3 cp .../no-such-file.txt -` → `403 Forbidden`.*
+
+![404 Not Found на отсутствующий объект в CloudShell](screenshots/13-missing-object-cloudshell.png)
+
+*Рисунок 13.4. Тот же запрос в CloudShell от IAM-пользователя `dumkaguv`: `404 Not Found`.*
 
 **Контрольные вопросы:**
 
@@ -436,11 +443,11 @@ NoSuchKey (404) при GetObject uploads/lab4-missing-20261031.txt.
 
 ## Задание 14. Архитектура и решение
 
-**Схема:** [SVG](../../docs/lab4/architecture.svg) и [PNG](../../docs/lab4/architecture.png) подготовлены в проекте приложения: S3 показан вне VPC, app-server обращается к нему через роль EC2, браузер получает объект по подписанному URL. Путь приложения к S3 и путь браузера к подписанному объекту проверены в заданиях 12–13; второй app-server и репликация в другой регион на схеме не изображены как развёрнутые ресурсы.
+**Схема:** [SVG](architecture.svg) и [PNG](architecture.png) подготовлены в проекте приложения: S3 показан вне VPC, app-server обращается к нему через роль EC2, браузер получает объект по подписанному URL. Путь приложения к S3 и путь браузера к подписанному объекту проверены в заданиях 12–13; второй app-server и репликация в другой регион на схеме не изображены как развёрнутые ресурсы.
 
-![Подготовленная схема архитектуры ЛР4](../../docs/lab4/architecture.png)
+![Подготовленная схема архитектуры ЛР4](architecture.png)
 
-**ADR-0003:** [Решение о хранении вложений](../../docs/adr/0003-attachment-storage.md) сравнивает EBS, EFS и S3, описывает выбор S3 и последствия.
+**ADR-0003:** [Решение о хранении вложений](../adr/0003-attachment-storage.md) сравнивает EBS, EFS и S3, описывает выбор S3 и последствия.
 
 **Последствия решения:** приложение проверяет доступ и время открытия, затем возвращает HTTP 302 на S3 URL сроком 5 минут. Версионирование сохраняет прежние версии при обычном удалении, lifecycle ограничивает число и срок хранения неактуальных версий. Несколько app-server смогут использовать один бакет при одинаковой роли и конфигурации; балансировщик и второй сервер в этой лабораторной не развёрнуты.
 
@@ -448,11 +455,13 @@ NoSuchKey (404) при GetObject uploads/lab4-missing-20261031.txt.
 
 ## Завершение работы
 
-**Состояние ресурсов:** после проверок вызван `stop-instances` для bastion `i-093ce4db16e26e44e`, app-server `i-012cb83b9091855bb` и db-server `i-0f55807403e5f9a96`. `aws ec2 wait instance-stopped` завершился успешно; повторный `describe-instances` показал `stopped` у всех трёх. Бакет, политика и роли сохранены. Снимок `final-stopped.png` остаётся заглушкой; CLI-результат записан в [журнале](evidence/2026-10-31-aws-checks.md).
+**Состояние ресурсов:** после проверок bastion `i-093ce4db16e26e44e`, app-server `i-012cb83b9091855bb` и db-server `i-0f55807403e5f9a96` остановлены (`aws ec2 stop-instances`, затем `aws ec2 wait instance-stopped`). Бакет, политика и роли сохранены для следующих работ. Временный файл `~/test.txt` в CloudShell удалён.
 
-![Состояние серверов после работы — скриншот ожидается](screenshots/final-stopped.png)
+![Все три сервера в состоянии Stopped](screenshots/final-stopped.png)
 
-**Оставшиеся ограничения доказательств:** первоначальное состояние версионирования и исторический вывод первого `sync` не восстановить из текущих настроек; фактическое скачивание PDF с исходным именем блокируется доступным браузером; исходная приватная капсула ЛР2 не проверялась через аккаунт её владельца. Проверка старого ключа проведена через временно перенастроенную тестовую капсулу. Заглушки PNG без соответствующего результата обозначены в тексте; вывод CLI не выдаётся за снимок экрана.
+*Рисунок 15.1. Итог: `timecapsule-dev-db`, `timecapsule-dev-bastion` и `app-server` — `Stopped`.*
+
+**Что не удалось проверить:** скачивание PDF с исходным именем через браузер. Заголовок `Content-Disposition` с исходным именем файла задаётся в подписанной ссылке (видно в URL капсулы №8 в задании 12), но сам файл в браузере не сохранялся.
 
 ## Вопросы для защиты
 

@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1820 1180" role="img" aria-labelledby="title desc">
+  <title id="title">Архитектура TimeCapsule для лабораторной работы 7</title>
+  <desc id="desc">Серверы приложения в публичных подсетях публикуют событие capsule.sealed в тему SNS timecapsule-dev-events. Тема отправляет его в очередь SQS timecapsule-dev-mail с DLQ, откуда служба Lambda вызывает timecapsule-dev-mailer. EventBridge Scheduler раз в минуту вызывает timecapsule-dev-opener; запись о вызове служба Lambda публикует в ту же тему, откуда она попадает в очередь писем и на почту. Обе функции работают в приватных подсетях и подключаются только к RDS.</desc>
+  <defs>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#2563eb"/></marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#059669"/></marker>
+    <marker id="a-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#d97706"/></marker>
+    <marker id="a-pink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#db2777"/></marker>
+    <marker id="a-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#64748b"/></marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #172033; }
+      .title { font-size: 27px; font-weight: 700; }
+      .subtitle { font-size: 15px; fill: #536177; }
+      .scope { font-size: 18px; font-weight: 700; }
+      .label { font-size: 16px; font-weight: 700; }
+      .small { font-size: 13px; }
+      .tiny { font-size: 12px; fill: #475569; }
+      .actor { fill: #ffffff; stroke: #94a3b8; stroke-width: 2; }
+      .region { fill: #fbfcfe; stroke: #94a3b8; stroke-width: 2; }
+      .vpc { fill: #f7f9fd; stroke: #6366f1; stroke-width: 2; }
+      .zone { fill: none; stroke: #b5c0d4; stroke-width: 2; stroke-dasharray: 8 6; }
+      .public { fill: #eaf4ff; stroke: #60a5fa; stroke-width: 2; }
+      .private { fill: #eafaf2; stroke: #34d399; stroke-width: 2; }
+      .node { fill: #ffffff; stroke: #64748b; stroke-width: 1.5; }
+      .alb { fill: #fff7ed; stroke: #ea580c; stroke-width: 2.5; }
+      .asg { fill: none; stroke: #ea580c; stroke-width: 2; stroke-dasharray: 10 6; }
+      .rds { fill: #ffffff; stroke: #059669; stroke-width: 2.5; }
+      .lambda { fill: #fff7ed; stroke: #ea580c; stroke-width: 2; }
+      .eni { fill: #fff7ed; stroke: #ea580c; stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .sns { fill: #fdf2f8; stroke: #db2777; stroke-width: 2.5; }
+      .sqs { fill: #fdf2f8; stroke: #be185d; stroke-width: 2; }
+      .svc { fill: #fff9e7; stroke: #d97706; stroke-width: 2; }
+      .s3 { fill: #f0fdf4; stroke: #16a34a; stroke-width: 2; }
+      .ddb { fill: #eef2ff; stroke: #4f46e5; stroke-width: 2; }
+      .dns { fill: #f5f3ff; stroke: #8b5cf6; stroke-width: 2; }
+      .flow { fill: none; stroke: #2563eb; stroke-width: 3; marker-end: url(#a-blue); }
+      .db { fill: none; stroke: #059669; stroke-width: 3; marker-end: url(#a-green); }
+      .ev { fill: none; stroke: #db2777; stroke-width: 3; marker-end: url(#a-pink); }
+      .sched { fill: none; stroke: #d97706; stroke-width: 3; stroke-dasharray: 9 6; marker-end: url(#a-orange); }
+      .svcflow { fill: none; stroke: #64748b; stroke-width: 2.5; stroke-dasharray: 4 5; marker-end: url(#a-gray); }
+    </style>
+  </defs>
+  <rect width="1820" height="1180" fill="#ffffff"/>
+  <text x="34" y="46" class="title">TimeCapsule · лабораторная работа №7</text>
+  <text x="34" y="72" class="subtitle">eu-central-1 · фоновая работа вынесена из веб-запросов: события в SNS, очередь писем SQS + DLQ, функции Lambda в приватных подсетях, открытие капсул по расписанию</text>
+
+  <!-- actors -->
+  <rect x="32" y="200" width="210" height="86" rx="12" class="actor"/>
+  <text x="50" y="232" class="label">Пользователи</text>
+  <text x="50" y="258" class="small">браузер · HTTP/80</text>
+  <rect x="32" y="980" width="210" height="96" rx="12" class="actor"/>
+  <text x="50" y="1012" class="label">Почта владельца</text>
+  <text x="50" y="1036" class="small">только записи, где</text>
+  <text x="50" y="1056" class="small">открыта ≥ 1 капсула</text>
+  <text x="32" y="1100" class="tiny">Вне AWS</text>
+
+  <!-- region -->
+  <rect x="290" y="100" width="1500" height="1050" rx="16" class="region"/>
+  <text x="312" y="130" class="scope">AWS Cloud · регион eu-central-1 (Frankfurt)</text>
+
+  <!-- VPC -->
+  <rect x="312" y="150" width="1040" height="830" rx="14" class="vpc"/>
+  <text x="334" y="178" class="scope">timecapsule-dev-vpc · 10.16.0.0/16</text>
+
+  <rect x="352" y="192" width="962" height="66" rx="10" class="alb"/>
+  <text x="372" y="220" class="label">Application Load Balancer timecapsule-dev-alb · HTTP:80</text>
+  <text x="372" y="244" class="small">public-a и public-b → целевая группа timecapsule-dev-tg (проверка /health)</text>
+
+  <rect x="334" y="272" width="490" height="580" rx="12" class="zone"/>
+  <text x="352" y="296" class="label">eu-central-1a</text>
+  <rect x="842" y="272" width="490" height="580" rx="12" class="zone"/>
+  <text x="860" y="296" class="label">eu-central-1b</text>
+
+  <!-- public subnets -->
+  <rect x="352" y="308" width="454" height="150" rx="10" class="public"/>
+  <text x="370" y="332" class="label">timecapsule-dev-public-a · 10.16.0.0/24</text>
+  <rect x="372" y="346" width="414" height="72" rx="8" class="node"/>
+  <text x="386" y="370" class="label">app (ASG) · nginx + PHP-FPM</text>
+  <text x="386" y="392" class="small">образ timecapsule-dev-app-lab7</text>
+  <text x="386" y="410" class="tiny">Seal capsule → sns:Publish capsule.sealed</text>
+
+  <rect x="860" y="308" width="454" height="150" rx="10" class="public"/>
+  <text x="878" y="332" class="label">timecapsule-dev-public-b · 10.16.1.0/24</text>
+  <rect x="880" y="346" width="414" height="72" rx="8" class="node"/>
+  <text x="894" y="370" class="label">app (ASG) · nginx + PHP-FPM</text>
+  <text x="894" y="392" class="small">образ timecapsule-dev-app-lab7</text>
+  <text x="894" y="410" class="tiny">открытия капсул в запросах больше нет</text>
+
+  <rect x="362" y="338" width="942" height="88" rx="12" class="asg"/>
+  <text x="372" y="446" class="tiny" style="fill:#c2410c">timecapsule-dev-asg · шаблон с образом LR7 · роль + timecapsule-dev-app-events</text>
+
+  <!-- private subnets -->
+  <rect x="352" y="474" width="454" height="364" rx="10" class="private"/>
+  <text x="370" y="498" class="label">timecapsule-dev-private-a · 10.16.10.0/24</text>
+  <rect x="372" y="512" width="414" height="96" rx="10" class="rds"/>
+  <text x="390" y="538" class="label">timecapsule-dev-rds · PostgreSQL</text>
+  <text x="390" y="562" class="small">5432 от app-sg, web-sg и lambda-sg · TLS</text>
+  <text x="390" y="584" class="small">notifications: уникальный (capsule_id, kind)</text>
+  <rect x="372" y="632" width="414" height="88" rx="10" class="eni"/>
+  <text x="390" y="658" class="label">ENI Lambda · timecapsule-dev-lambda-sg</text>
+  <text x="390" y="682" class="small">mailer и opener · выход только 5432 → RDS</text>
+  <text x="390" y="704" class="tiny">нет NAT и выхода в интернет</text>
+
+  <rect x="860" y="474" width="454" height="364" rx="10" class="private"/>
+  <text x="878" y="498" class="label">timecapsule-dev-private-b · 10.16.11.0/24</text>
+  <rect x="880" y="512" width="414" height="96" rx="10" class="node"/>
+  <text x="898" y="538" class="label">Группа подсетей базы</text>
+  <text x="898" y="562" class="small">место для резерва Multi-AZ</text>
+  <rect x="880" y="632" width="414" height="88" rx="10" class="eni"/>
+  <text x="898" y="658" class="label">ENI Lambda · timecapsule-dev-lambda-sg</text>
+  <text x="898" y="682" class="small">вторая зона для функций</text>
+
+  <rect x="334" y="868" width="998" height="92" rx="12" class="dns"/>
+  <text x="352" y="896" class="label">Route 53 · приватная зона timecapsule.internal</text>
+  <text x="352" y="922" class="small">CNAME db.timecapsule.internal → endpoint timecapsule-dev-rds (так подключаются и серверы, и функции)</text>
+  <text x="352" y="944" class="small">.env серверов: DB_HOST, S3_BUCKET, SESSIONS_TABLE, EVENTS_TOPIC_ARN</text>
+
+  <!-- right column: services outside VPC -->
+  <rect x="1392" y="150" width="370" height="96" rx="12" class="s3"/>
+  <text x="1410" y="178" class="label">Amazon S3</text>
+  <text x="1410" y="202" class="small">timecapsule-dev-uploads-dumkaguv</text>
+  <text x="1410" y="224" class="small">вложения капсул</text>
+  <rect x="1392" y="262" width="370" height="96" rx="12" class="ddb"/>
+  <text x="1410" y="290" class="label">Amazon DynamoDB</text>
+  <text x="1410" y="314" class="small">timecapsule-dev-sessions</text>
+  <text x="1410" y="336" class="small">сессии пользователей</text>
+
+  <rect x="1392" y="384" width="370" height="112" rx="12" class="sns"/>
+  <text x="1410" y="412" class="label">Amazon SNS · timecapsule-dev-events</text>
+  <text x="1410" y="436" class="small">capsule.sealed от серверов</text>
+  <text x="1410" y="458" class="small">записи о вызовах opener (назначение)</text>
+  <text x="1410" y="480" class="tiny">фильтры подписок по телу сообщения</text>
+
+  <rect x="1392" y="522" width="370" height="112" rx="12" class="sqs"/>
+  <text x="1410" y="550" class="label">Amazon SQS · timecapsule-dev-mail</text>
+  <text x="1410" y="574" class="small">raw · видимость 180 с · 4 дня</text>
+  <text x="1410" y="596" class="small">после 5 получений → timecapsule-dev-mail-dlq</text>
+  <text x="1410" y="618" class="tiny">DLQ: 14 дней · Start DLQ redrive</text>
+
+  <rect x="1392" y="660" width="370" height="150" rx="12" class="lambda"/>
+  <text x="1410" y="688" class="label">AWS Lambda (служба)</text>
+  <text x="1410" y="712" class="small">timecapsule-dev-mailer · Python 3.12</text>
+  <text x="1410" y="732" class="tiny">пачка 5 · ≤ 2 вызова · ReportBatchItemFailures</text>
+  <text x="1410" y="756" class="small">timecapsule-dev-opener · Python 3.12</text>
+  <text x="1410" y="776" class="tiny">асинхронно · On success → SNS</text>
+  <text x="1410" y="796" class="tiny">опрос очереди и публикация — вне VPC</text>
+
+  <rect x="1392" y="836" width="370" height="124" rx="12" class="svc"/>
+  <text x="1410" y="864" class="label">EventBridge Scheduler</text>
+  <text x="1410" y="888" class="small">timecapsule-dev-open-capsules</text>
+  <text x="1410" y="908" class="tiny">rate(1 minute) → timecapsule-dev-opener</text>
+  <text x="1410" y="932" class="small">timecapsule-dev-rds-nightly-stop</text>
+  <text x="1410" y="950" class="tiny">cron(0 23 * * ? *) → StopDBInstance</text>
+
+  <!-- flows -->
+  <path d="M242 243 C 300 243, 300 225, 350 225" class="flow"/>
+  <text x="250" y="216" class="tiny" style="fill:#1d4ed8">HTTP</text>
+  <path d="M600 258 L580 344" class="flow"/>
+  <path d="M1060 258 L1080 344" class="flow"/>
+  <path d="M500 418 L500 510" class="db"/>
+  <text x="508" y="470" class="tiny" style="fill:#047857">5432/TLS</text>
+  <path d="M1294 360 C 1340 330, 1350 220, 1390 205" class="db"/>
+  <path d="M1294 372 C 1345 360, 1350 320, 1390 312" class="db"/>
+  <path d="M1294 400 C 1340 420, 1350 440, 1390 440" class="ev"/>
+  <text x="1300" y="470" class="tiny" style="fill:#be185d">capsule.sealed</text>
+  <path d="M1577 496 L1577 520" class="ev"/>
+  <path d="M1577 634 L1577 658" class="svcflow"/>
+  <text x="1586" y="652" class="tiny">опрос</text>
+  <path d="M1392 735 C 1340 735, 1320 676, 1296 676" class="svcflow"/>
+  <path d="M1296 690 C 1100 760, 900 760, 788 690" class="svcflow"/>
+  <path d="M580 632 L580 610" class="db"/>
+  <path d="M1577 836 L1577 812" class="sched"/>
+  <path d="M1762 760 C 1790 700, 1790 500, 1764 460" class="ev"/>
+  <text x="1700" y="830" class="tiny" style="fill:#be185d">запись о вызове</text>
+  <path d="M1392 476 L1372 476 L1372 1010 L300 1010 C 270 1010, 262 1028, 244 1028" class="ev"/>
+  <text x="820" y="1002" class="tiny" style="fill:#be185d">email · фильтр responsePayload.opened &gt; 0</text>
+
+  <text x="312" y="1100" class="small">Синий — HTTP пользователей · зелёный — подключения к RDS, S3 и DynamoDB · розовый — события SNS/SQS · серый пунктир — работа службы Lambda (опрос очереди, вызов функции в VPC) · оранжевый пунктир — расписания</text>
+  <text x="312" y="1126" class="small">Веб-запрос только публикует событие; письмо ждёт в очереди, пока функция не обработает его, и после 5 неудач переходит в DLQ. Открытие капсул не зависит от посетителей.</text>
+</svg>
