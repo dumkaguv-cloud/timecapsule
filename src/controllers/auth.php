@@ -44,7 +44,7 @@ function auth_register(): void
 
     $email = strtolower(trim((string) ($_POST['email'] ?? '')));
     $password = (string) ($_POST['password'] ?? '');
-    $confirmation = (string) ($_POST['password_confirm'] ?? '');
+    $confirmation = (string) ($_POST['password_confirmation'] ?? '');
     $errors = [];
 
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
