@@ -31,6 +31,7 @@ require __DIR__ . '/csrf.php';
 require __DIR__ . '/auth.php';
 require __DIR__ . '/storage.php';
 require __DIR__ . '/mailer.php';
+require __DIR__ . '/events.php';
 require __DIR__ . '/capsules.php';
 require ROOT_DIR . '/views/partials/icons.php';
 
@@ -42,10 +43,26 @@ if (PHP_SAPI !== 'cli') {
     });
 }
 
-// Sessions are plain files in storage/sessions/.
+// Sessions live in the DynamoDB table from SESSIONS_TABLE, so any server behind the
+// load balancer can read them. Without SESSIONS_TABLE (local run) they are plain files
+// in storage/sessions/. On EC2 the SDK takes temporary credentials from the instance role.
 function start_session(): void
 {
-    session_save_path(ROOT_DIR . '/storage/sessions');
+    $table = $_ENV['SESSIONS_TABLE'] ?? getenv('SESSIONS_TABLE') ?: '';
+    if ($table !== '') {
+        $client = new Aws\DynamoDb\DynamoDbClient([
+            'region' => $_ENV['AWS_REGION'] ?? getenv('AWS_REGION') ?: 'eu-central-1',
+            'version' => 'latest',
+        ]);
+        // Item key "id", expiry timestamp in "expires" (the table's TTL attribute).
+        Aws\DynamoDb\SessionHandler::fromClient($client, [
+            'table_name' => $table,
+            'hash_key' => 'id',
+            'session_lifetime_attribute' => 'expires',
+        ])->register();
+    } else {
+        session_save_path(ROOT_DIR . '/storage/sessions');
+    }
     session_name('timecapsule_session');
     session_set_cookie_params([
         'httponly' => true,

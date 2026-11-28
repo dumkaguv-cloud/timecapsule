@@ -9,12 +9,12 @@
 - `get-bucket-lifecycle-configuration`: правило `timecapsule-dev-noncurrent`, статус `Enabled`, префикс `uploads/`; неактуальные версии переходят в `STANDARD_IA` через 30 дней и удаляются через 90 дней с `NewerNoncurrentVersions=2`; незавершённые multipart-загрузки отменяются через 7 дней; порог перехода 128 КБ.
 - `head-object uploads/2026/10/report.txt`: 15 байт, `text/plain`, `AES256`.
 - `aws s3 cp s3://timecapsule-dev-uploads-dumkaguv/uploads/photo.txt -`: `photo placeholder`. `HeadObject uploads/2026/10/report-2.txt` вернул 404; `list-object-versions` для точного ключа не показал ни версий, ни маркеров. История удаления из этих результатов не восстанавливается.
-- Политика `arn:aws:iam::274520456264:policy/timecapsule-dev-app-s3`: исходная версия `v1` разрешала `ListBucket` с `s3:prefix=uploads/*` и `GetObject`/`PutObject`/`DeleteObject` для `uploads/*`. Теги: `Project=timecapsule`, `Environment=dev`, `Owner=dumkaguv`, `Lab=lab4`, `Name=timecapsule-dev-app-s3`. Прикреплена к `timecapsule-dev-s3-tester` и `timecapsule-dev-app-role`.
-- Роль `timecapsule-dev-s3-tester` доверяет аккаунту `274520456264` и не имеет дополнительных inline-политик. Роль `timecapsule-dev-app-role` доверяет `ec2.amazonaws.com`.
+- Политика `arn:aws:iam::<account-id>:policy/timecapsule-dev-app-s3`: исходная версия `v1` разрешала `ListBucket` с `s3:prefix=uploads/*` и `GetObject`/`PutObject`/`DeleteObject` для `uploads/*`. Теги: `Project=timecapsule`, `Environment=dev`, `Owner=dumkaguv`, `Lab=lab4`, `Name=timecapsule-dev-app-s3`. Прикреплена к `timecapsule-dev-s3-tester` и `timecapsule-dev-app-role`.
+- Роль `timecapsule-dev-s3-tester` доверяет аккаунту `<account-id>` и не имеет дополнительных inline-политик. Роль `timecapsule-dev-app-role` доверяет `ec2.amazonaws.com`.
 
 ## Тестовая роль с исходной версией политики
 
-После `sts:AssumeRole` личность: `arn:aws:sts::274520456264:assumed-role/timecapsule-dev-s3-tester/lab4-verify`. Временные переменные учётных данных удалены из CloudShell после проверки.
+После `sts:AssumeRole` личность: `arn:aws:sts::<account-id>:assumed-role/timecapsule-dev-s3-tester/lab4-verify`. Временные переменные учётных данных удалены из CloudShell после проверки.
 
 | Действие | Получено |
 | --- | --- |
@@ -32,7 +32,7 @@
 
 ## App-server и миграция
 
-- `sts get-caller-identity` на app-server: `arn:aws:sts::274520456264:assumed-role/timecapsule-dev-app-role/i-012cb83b9091855bb`.
+- `sts get-caller-identity` на app-server: `arn:aws:sts::<account-id>:assumed-role/timecapsule-dev-app-role/i-012cb83b9091855bb`.
 - До сокращения политики список `uploads/` с app-server был доступен, список `backups/` давал `AccessDenied`.
 - Каталог `/var/www/timecapsule/storage/uploads` содержал `.gitkeep` и `3e0a94bdae459ce76bc942fd6fc12a62.webp` (13 702 байта). Объект `uploads/3e0a94bdae459ce76bc942fd6fc12a62.webp` в S3 имеет 13 702 байта, `image/webp`, `AES256`.
 - Повторный `aws s3 sync /var/www/timecapsule/storage/uploads s3://timecapsule-dev-uploads-dumkaguv/uploads/ --exclude .gitkeep --dryrun` завершился с кодом 0 без операций. Исторический вывод первоначального переноса не сохранён.

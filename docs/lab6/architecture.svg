@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1820 1000" role="img" aria-labelledby="title desc">
+  <title id="title">Архитектура TimeCapsule для лабораторной работы 6</title>
+  <desc id="desc">Пользователи обращаются к Application Load Balancer timecapsule-dev-alb в двух публичных подсетях. Он передаёт запросы серверам группы Auto Scaling timecapsule-dev-asg (2-4 сервера из образа timecapsule-dev-app-lab6) в public-a и public-b. Серверы берут данные из RDS по имени db.timecapsule.internal, вложения из S3, сессии из DynamoDB timecapsule-dev-sessions.</desc>
+  <defs>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#2563eb"/></marker>
+    <marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#7c3aed"/></marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#059669"/></marker>
+    <marker id="a-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#d97706"/></marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #172033; }
+      .title { font-size: 27px; font-weight: 700; }
+      .subtitle { font-size: 15px; fill: #536177; }
+      .scope { font-size: 18px; font-weight: 700; }
+      .label { font-size: 16px; font-weight: 700; }
+      .small { font-size: 13px; }
+      .tiny { font-size: 12px; fill: #475569; }
+      .actor { fill: #ffffff; stroke: #94a3b8; stroke-width: 2; }
+      .region { fill: #fbfcfe; stroke: #94a3b8; stroke-width: 2; }
+      .vpc { fill: #f7f9fd; stroke: #6366f1; stroke-width: 2; }
+      .zone { fill: none; stroke: #b5c0d4; stroke-width: 2; stroke-dasharray: 8 6; }
+      .public { fill: #eaf4ff; stroke: #60a5fa; stroke-width: 2; }
+      .private { fill: #eafaf2; stroke: #34d399; stroke-width: 2; }
+      .node { fill: #ffffff; stroke: #64748b; stroke-width: 1.5; }
+      .alb { fill: #fff7ed; stroke: #ea580c; stroke-width: 2.5; }
+      .asg { fill: none; stroke: #ea580c; stroke-width: 2; stroke-dasharray: 10 6; }
+      .rds { fill: #ffffff; stroke: #059669; stroke-width: 2.5; }
+      .off { fill: #f1f5f9; stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .svc { fill: #fff9e7; stroke: #d97706; stroke-width: 2; }
+      .s3 { fill: #f0fdf4; stroke: #16a34a; stroke-width: 2; }
+      .ddb { fill: #eef2ff; stroke: #4f46e5; stroke-width: 2; }
+      .dns { fill: #f5f3ff; stroke: #8b5cf6; stroke-width: 2; }
+      .flow { fill: none; stroke: #2563eb; stroke-width: 3; marker-end: url(#a-blue); }
+      .ssh { fill: none; stroke: #7c3aed; stroke-width: 3; marker-end: url(#a-purple); }
+      .db { fill: none; stroke: #059669; stroke-width: 3; marker-end: url(#a-green); }
+      .sched { fill: none; stroke: #d97706; stroke-width: 3; stroke-dasharray: 9 6; marker-end: url(#a-orange); }
+    </style>
+  </defs>
+  <rect width="1820" height="1000" fill="#ffffff"/>
+  <text x="34" y="46" class="title">TimeCapsule · лабораторная работа №6</text>
+  <text x="34" y="72" class="subtitle">eu-central-1 · Application Load Balancer + Auto Scaling (2–4 сервера в двух зонах) · сессии в DynamoDB · данные в RDS · вложения в S3</text>
+
+  <!-- actors -->
+  <rect x="32" y="200" width="210" height="86" rx="12" class="actor"/>
+  <text x="50" y="232" class="label">Пользователи</text>
+  <text x="50" y="258" class="small">браузер · HTTP/80</text>
+  <rect x="32" y="560" width="210" height="86" rx="12" class="actor"/>
+  <text x="50" y="592" class="label">Администратор</text>
+  <text x="50" y="618" class="small">SSH через bastion</text>
+  <text x="32" y="690" class="tiny">Вне AWS</text>
+
+  <!-- region -->
+  <rect x="290" y="100" width="1500" height="860" rx="16" class="region"/>
+  <text x="312" y="130" class="scope">AWS Cloud · регион eu-central-1 (Frankfurt)</text>
+
+  <!-- VPC -->
+  <rect x="312" y="150" width="1040" height="700" rx="14" class="vpc"/>
+  <text x="334" y="178" class="scope">timecapsule-dev-vpc · 10.16.0.0/16</text>
+
+  <!-- ALB spanning both zones -->
+  <rect x="352" y="192" width="962" height="66" rx="10" class="alb"/>
+  <text x="372" y="220" class="label">Application Load Balancer timecapsule-dev-alb · internet-facing · HTTP:80</text>
+  <text x="372" y="244" class="small">узлы в public-a и public-b · SG timecapsule-dev-alb-sg (80 из интернета) → целевая группа timecapsule-dev-tg (проверка /health)</text>
+
+  <!-- AZ columns -->
+  <rect x="334" y="272" width="490" height="450" rx="12" class="zone"/>
+  <text x="352" y="296" class="label">eu-central-1a</text>
+  <rect x="842" y="272" width="490" height="450" rx="12" class="zone"/>
+  <text x="860" y="296" class="label">eu-central-1b</text>
+
+  <!-- public-a -->
+  <rect x="352" y="308" width="454" height="208" rx="10" class="public"/>
+  <text x="370" y="332" class="label">timecapsule-dev-public-a · 10.16.0.0/24</text>
+  <rect x="372" y="346" width="200" height="72" rx="8" class="node"/>
+  <text x="386" y="370" class="label">app (ASG)</text>
+  <text x="386" y="392" class="small">из образа</text>
+  <text x="386" y="410" class="tiny">timecapsule-dev-app-lab6</text>
+  <rect x="586" y="346" width="200" height="72" rx="8" class="node" stroke-dasharray="5 4"/>
+  <text x="600" y="370" class="label">app (ASG)</text>
+  <text x="600" y="392" class="small">добавляется</text>
+  <text x="600" y="410" class="tiny">под нагрузкой</text>
+  <rect x="372" y="446" width="320" height="58" rx="8" class="off"/>
+  <text x="386" y="468" class="small">app-server — остановлен, из него образ</text>
+  <text x="386" y="490" class="tiny">Elastic IP освобождён</text>
+
+  <!-- public-b -->
+  <rect x="860" y="308" width="454" height="208" rx="10" class="public"/>
+  <text x="878" y="332" class="label">timecapsule-dev-public-b · 10.16.1.0/24</text>
+  <rect x="880" y="346" width="200" height="72" rx="8" class="node"/>
+  <text x="894" y="370" class="label">app (ASG)</text>
+  <text x="894" y="392" class="small">из образа</text>
+  <text x="894" y="410" class="tiny">timecapsule-dev-app-lab6</text>
+  <rect x="1094" y="346" width="200" height="72" rx="8" class="node" stroke-dasharray="5 4"/>
+  <text x="1108" y="370" class="label">app (ASG)</text>
+  <text x="1108" y="392" class="small">добавляется</text>
+  <text x="1108" y="410" class="tiny">под нагрузкой</text>
+  <rect x="880" y="446" width="414" height="58" rx="8" class="node"/>
+  <text x="894" y="468" class="label">bastion</text>
+  <text x="894" y="490" class="small">SSH/22 только с IP администратора</text>
+
+  <!-- ASG outline across both public subnets -->
+  <rect x="362" y="338" width="942" height="88" rx="12" class="asg"/>
+  <text x="372" y="440" class="tiny" style="fill:#c2410c">timecapsule-dev-asg · 2–4 сервера · 50 запросов на цель</text>
+
+  <!-- private-a -->
+  <rect x="352" y="530" width="454" height="178" rx="10" class="private"/>
+  <text x="370" y="554" class="label">timecapsule-dev-private-a · 10.16.10.0/24</text>
+  <rect x="372" y="568" width="414" height="84" rx="10" class="rds"/>
+  <text x="390" y="594" class="label">timecapsule-dev-rds · PostgreSQL 18.3</text>
+  <text x="390" y="618" class="small">5432 только от app-sg и web-sg · TLS</text>
+  <text x="390" y="640" class="small">ночная остановка в 23:00 (Scheduler)</text>
+  <rect x="372" y="660" width="414" height="38" rx="8" class="off"/>
+  <text x="390" y="684" class="small">db-server (ЛР3) — остановлен</text>
+
+  <!-- private-b -->
+  <rect x="860" y="530" width="454" height="178" rx="10" class="private"/>
+  <text x="878" y="554" class="label">timecapsule-dev-private-b · 10.16.11.0/24</text>
+  <rect x="880" y="568" width="414" height="84" rx="10" class="node"/>
+  <text x="898" y="594" class="label">Группа подсетей базы</text>
+  <text x="898" y="618" class="small">место для резерва Multi-AZ</text>
+
+  <!-- Route53 -->
+  <rect x="334" y="738" width="998" height="92" rx="12" class="dns"/>
+  <text x="352" y="766" class="label">Route 53 · приватная зона timecapsule.internal</text>
+  <text x="352" y="792" class="small">CNAME db.timecapsule.internal → timecapsule-dev-rds.cdyoa62yi185.eu-central-1.rds.amazonaws.com</text>
+  <text x="352" y="814" class="small">одинаковый .env во всех серверах группы: DB_HOST, S3_BUCKET, SESSIONS_TABLE</text>
+
+  <!-- S3 -->
+  <rect x="1392" y="160" width="370" height="160" rx="12" class="s3"/>
+  <text x="1410" y="190" class="label">Amazon S3 · вне VPC</text>
+  <text x="1410" y="216" class="small">timecapsule-dev-uploads-dumkaguv</text>
+  <text x="1410" y="240" class="small">uploads/* · версии · lifecycle</text>
+  <text x="1410" y="264" class="small">браузер скачивает по подписанному URL</text>
+
+  <!-- DynamoDB -->
+  <rect x="1392" y="350" width="370" height="180" rx="12" class="ddb"/>
+  <text x="1410" y="380" class="label">Amazon DynamoDB · вне VPC</text>
+  <text x="1410" y="406" class="small">timecapsule-dev-sessions</text>
+  <text x="1410" y="430" class="small">ключ id (String) · On-demand</text>
+  <text x="1410" y="454" class="small">TTL по атрибуту expires</text>
+  <text x="1410" y="478" class="small">роль: Get/Put/Update/DeleteItem</text>
+  <text x="1410" y="502" class="small">только эта таблица</text>
+
+  <!-- Scheduler -->
+  <rect x="1392" y="560" width="370" height="110" rx="12" class="svc"/>
+  <text x="1410" y="590" class="label">EventBridge Scheduler</text>
+  <text x="1410" y="614" class="small">timecapsule-dev-rds-nightly-stop</text>
+  <text x="1410" y="638" class="small">cron(0 23 * * ? *) → StopDBInstance</text>
+
+  <!-- IAM role -->
+  <rect x="1392" y="700" width="370" height="130" rx="12" class="node"/>
+  <text x="1410" y="730" class="label">IAM-роль серверов</text>
+  <text x="1410" y="754" class="small">timecapsule-dev-app-role</text>
+  <text x="1410" y="778" class="small">S3 uploads/* · DynamoDB sessions</text>
+  <text x="1410" y="802" class="small">· SSM (Session Manager)</text>
+
+  <!-- flows -->
+  <path d="M242 243 C 300 243, 300 225, 350 225" class="flow"/>
+  <text x="250" y="216" class="tiny" style="fill:#1d4ed8">HTTP</text>
+  <path d="M560 258 L480 344" class="flow"/>
+  <path d="M760 258 L686 344" class="flow"/>
+  <path d="M900 258 L980 344" class="flow"/>
+  <path d="M1110 258 L1194 344" class="flow"/>
+  <path d="M740 418 L740 566" class="db"/>
+  <text x="748" y="527" class="tiny" style="fill:#047857">5432/TLS</text>
+  <path d="M1294 370 C 1340 370, 1350 430, 1390 440" class="db"/>
+  <text x="1300" y="452" class="tiny" style="fill:#047857">сессии</text>
+  <path d="M1294 356 C 1340 300, 1350 250, 1390 240" class="db"/>
+  <text x="1300" y="300" class="tiny" style="fill:#047857">вложения</text>
+  <path d="M242 603 C 290 603, 300 728, 360 728 L 1322 728 C 1342 728, 1342 476, 1298 476" class="ssh"/>
+  <text x="250" y="590" class="tiny" style="fill:#6d28d9">SSH/22</text>
+  <path d="M1392 615 C 1200 700, 900 690, 788 640" class="sched"/>
+
+  <text x="312" y="890" class="small">Синий — HTTP пользователей через балансировщик · зелёный — запросы серверов к RDS, S3 и DynamoDB · фиолетовый — администрирование · оранжевый пунктир — ночная остановка базы</text>
+  <text x="312" y="916" class="small">Серверы группы одинаковые и без состояния: любой обслуживает любой запрос, поэтому при росте и уменьшении группы вход пользователя сохраняется.</text>
+</svg>

@@ -82,7 +82,7 @@ $navLink = function (string $key, string $href, string $label) use ($nav): strin
 <footer class="site-footer">
   <div class="container">
     <?php /* Shows which machine answered, which database host it uses and where files are stored. */ ?>
-    Served by <code><?= e(gethostname()) ?></code> · DB: <code><?= e(config('DB_HOST', 'localhost')) ?></code> · Files: <code>S3 <?= e(config('S3_BUCKET', 'not configured')) ?></code> · Golovicichin Dmitrii · <strong>LR4</strong>
+    Served by <code><?= e(gethostname()) ?></code> · DB: <code><?= e(config('DB_HOST', 'localhost')) ?></code> · Files: <code>S3 <?= e(config('S3_BUCKET', 'not configured')) ?></code> · Sessions: <code><?= e(config('SESSIONS_TABLE', '') !== '' ? 'DynamoDB ' . config('SESSIONS_TABLE', '') : 'files') ?></code> · Events: <code><?= e(events_enabled() ? 'SNS' : 'in request') ?></code> · Golovicichin Dmitrii · <strong>LR7</strong>
   </div>
 </footer>
 

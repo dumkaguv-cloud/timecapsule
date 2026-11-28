@@ -67,7 +67,8 @@ function capsule_delete(int $id): void
 }
 
 // Open every capsule whose open time has passed and add an "is now open" notification.
-// Called at the start of every web request (see public/index.php).
+// Local run only: called at the start of every web request when EVENTS_TOPIC_ARN is empty
+// (see public/index.php). In AWS the timecapsule-dev-opener Lambda function does this.
 //
 // One UPDATE both opens the capsules and returns them. It only returns the rows it
 // changed ("opened_at IS NULL"), so two requests running at the same time never open
@@ -90,7 +91,8 @@ function open_due_capsules(): void
             (int) $capsule['id'],
             (int) $capsule['user_id'],
             $capsule['recipient_email'] ?? $capsule['email'],
-            sprintf('Your capsule "%s" is now open.', $capsule['title'])
+            sprintf('Your capsule "%s" is now open.', $capsule['title']),
+            'opened'
         );
     }
 }

@@ -133,7 +133,7 @@ function countdown(string|DateTimeInterface $openAt): string
 {
     $diff = to_utc($openAt)->getTimestamp() - time();
     if ($diff <= 0) {
-        // Fallback: the time has passed, but no request has opened the capsule yet.
+        // The time has passed, but the capsule is not opened yet (the opener runs once a minute).
         return 'Opening soon…';
     }
 
