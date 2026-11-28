@@ -1,0 +1,123 @@
+{
+  "family": "timecapsule-dev-app",
+  "requiresCompatibilities": [
+    "FARGATE"
+  ],
+  "networkMode": "awsvpc",
+  "cpu": "256",
+  "memory": "512",
+  "runtimePlatform": {
+    "operatingSystemFamily": "LINUX",
+    "cpuArchitecture": "X86_64"
+  },
+  "executionRoleArn": "arn:aws:iam::<ACCOUNT_ID>:role/timecapsule-dev-ecs-execution-role",
+  "taskRoleArn": "arn:aws:iam::<ACCOUNT_ID>:role/timecapsule-dev-ecs-task-role",
+  "containerDefinitions": [
+    {
+      "name": "app",
+      "image": "<ACCOUNT_ID>.dkr.ecr.eu-central-1.amazonaws.com/timecapsule-dev-app:<IMAGE_TAG>",
+      "essential": true,
+      "portMappings": [
+        {
+          "name": "http",
+          "containerPort": 80,
+          "protocol": "tcp",
+          "appProtocol": "http"
+        }
+      ],
+      "environment": [
+        {
+          "name": "APP_DEBUG",
+          "value": "false"
+        },
+        {
+          "name": "AUTH_ENABLED",
+          "value": "true"
+        },
+        {
+          "name": "AWS_REGION",
+          "value": "eu-central-1"
+        },
+        {
+          "name": "DB_HOST",
+          "value": "db.timecapsule.internal"
+        },
+        {
+          "name": "DB_PORT",
+          "value": "5432"
+        },
+        {
+          "name": "DB_NAME",
+          "value": "timecapsule"
+        },
+        {
+          "name": "DB_USER",
+          "value": "timecapsule"
+        },
+        {
+          "name": "DB_WAIT_SECONDS",
+          "value": "0"
+        },
+        {
+          "name": "RUN_MIGRATIONS",
+          "value": "false"
+        },
+        {
+          "name": "S3_BUCKET",
+          "value": "timecapsule-dev-uploads-dumkaguv"
+        },
+        {
+          "name": "MAX_UPLOAD_MB",
+          "value": "5"
+        },
+        {
+          "name": "SESSIONS_TABLE",
+          "value": "timecapsule-dev-sessions"
+        },
+        {
+          "name": "EVENTS_TOPIC_ARN",
+          "value": "arn:aws:sns:eu-central-1:<ACCOUNT_ID>:timecapsule-dev-events"
+        }
+      ],
+      "secrets": [
+        {
+          "name": "DB_PASSWORD",
+          "valueFrom": "arn:aws:ssm:eu-central-1:<ACCOUNT_ID>:parameter/timecapsule/dev/db-password"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/timecapsule-dev-app",
+          "awslogs-region": "eu-central-1",
+          "awslogs-stream-prefix": "app",
+          "mode": "non-blocking",
+          "max-buffer-size": "4m"
+        }
+      },
+      "stopTimeout": 30
+    }
+  ],
+  "tags": [
+    {
+      "key": "Project",
+      "value": "timecapsule"
+    },
+    {
+      "key": "Environment",
+      "value": "dev"
+    },
+    {
+      "key": "Owner",
+      "value": "dumkaguv"
+    },
+    {
+      "key": "Lab",
+      "value": "lab8"
+    },
+    {
+      "key": "Name",
+      "value": "timecapsule-dev-app"
+    }
+  ]
+}

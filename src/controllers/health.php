@@ -18,5 +18,5 @@ function health_check(): void
 
     http_response_code($status);
     header('Content-Type: application/json');
-    echo json_encode($body + ['hostname' => gethostname()], JSON_UNESCAPED_SLASHES);
+    echo json_encode($body + ['hostname' => gethostname(), 'version' => config('APP_VERSION', 'dev')], JSON_UNESCAPED_SLASHES);
 }
