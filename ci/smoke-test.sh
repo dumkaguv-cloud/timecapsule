@@ -48,7 +48,7 @@ done
 docker run -d --name "$NAME-app" --network "$NAME" -p 127.0.0.1::80 \
     -e DB_HOST="$NAME-db" -e DB_PORT=5432 -e DB_NAME=timecapsule -e DB_USER=timecapsule \
     -e DB_PASSWORD="$DB_PASS" -e APP_DEBUG=false -e AUTH_ENABLED=true \
-    -e MAIL_DELAY_SECONDS=0 -e DB_WAIT_SECONDS=60 -e MAIL_FROM=noreply@timecapsule.test \
+    -e MAIL_DELAY_SECONDS=0 -e DB_WAIT_SECONDS=60 \
     "$IMAGE" >/dev/null
 
 PORT="$(docker port "$NAME-app" 80/tcp | head -n1 | sed 's/.*://')"

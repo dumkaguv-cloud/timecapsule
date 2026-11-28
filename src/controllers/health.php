@@ -16,13 +16,6 @@ function health_check(): void
         $body = ['status' => 'error', 'db' => 'error', 'hint' => db_problem_hint($e)];
     }
 
-    // Sender address for real e-mails: a new required setting (LR8 task 4, broken on purpose:
-    // the CI smoke test sets MAIL_FROM, the ECS task definition does not).
-    if ($status === 200 && config('MAIL_FROM') === null) {
-        $status = 500;
-        $body = ['status' => 'error', 'db' => 'ok', 'hint' => 'MAIL_FROM is not configured'];
-    }
-
     http_response_code($status);
     header('Content-Type: application/json');
     echo json_encode($body + ['hostname' => gethostname(), 'version' => config('APP_VERSION', 'dev')], JSON_UNESCAPED_SLASHES);
