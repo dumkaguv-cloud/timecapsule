@@ -82,7 +82,7 @@ $navLink = function (string $key, string $href, string $label) use ($nav): strin
 <footer class="site-footer">
   <div class="container">
     <?php /* Shows which machine answered, which database host it uses and where files are stored. */ ?>
-    Served by <code><?= e(gethostname()) ?></code> · Version: <code><?= e(config('APP_VERSION', 'dev')) ?></code> · DB: <code><?= e(config('DB_HOST', 'localhost')) ?></code> · Files: <code>S3 <?= e(config('S3_BUCKET', 'not configured')) ?></code> · Sessions: <code><?= e(config('SESSIONS_TABLE', '') !== '' ? 'DynamoDB ' . config('SESSIONS_TABLE', '') : 'files') ?></code> · Events: <code><?= e(events_enabled() ? 'SNS' : 'in request') ?></code> · Golovicichin Dmitrii · <strong>LR8</strong>
+    Served by <code><?= e(gethostname()) ?></code> · Version: <code><?= e(config('APP_VERSION', 'dev')) ?></code> · Runtime: <code><?= e(getenv('ECS_CONTAINER_METADATA_URI_V4') ? 'ECS Fargate' : 'server') ?></code> · DB: <code><?= e(config('DB_HOST', 'localhost')) ?></code> · Files: <code>S3 <?= e(config('S3_BUCKET', 'not configured')) ?></code> · Sessions: <code><?= e(config('SESSIONS_TABLE', '') !== '' ? 'DynamoDB ' . config('SESSIONS_TABLE', '') : 'files') ?></code> · Events: <code><?= e(events_enabled() ? 'SNS' : 'in request') ?></code> · Golovicichin Dmitrii · <strong>LR8</strong>
   </div>
 </footer>
 
