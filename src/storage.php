@@ -60,6 +60,10 @@ function storage_delete(?string $storedName): void
         'Bucket' => storage_bucket(),
         'Key' => storage_key($storedName),
     ]);
+
+    if (cdn_enabled()) {
+        cdn_forget(storage_key($storedName));
+    }
 }
 
 // Called only after the capsule controller has checked visibility and opening time.
@@ -74,14 +78,31 @@ function storage_stream(string $storedName, string $mime, string $downloadName, 
         rawurlencode($safeName)
     );
 
-    $command = storage_client()->getCommand('GetObject', [
-        'Bucket' => storage_bucket(),
-        'Key' => storage_key($storedName),
-        'ResponseContentType' => $mime,
-        'ResponseContentDisposition' => $contentDisposition,
-    ]);
-    $request = storage_client()->createPresignedRequest($command, '+5 minutes');
+    if (cdn_enabled()) {
+        // CloudFront checks the signature and expiry and fetches the object from S3 with
+        // Origin Access Control; the response-* parameters are part of the cache key and
+        // are passed on to S3, which sets Content-Type / Content-Disposition from them.
+        try {
+            $location = cdn_signed_url(storage_key($storedName), [
+                'response-content-disposition' => $contentDisposition,
+                'response-content-type' => $mime,
+            ]);
+        } catch (Throwable $e) {
+            // Without the signing key (no rights, wrong parameter name) only attachments
+            // stop working; the capsule page and the rest of the app keep running.
+            error_log('Attachment link could not be signed: ' . $e->getMessage());
+            abort(503, 'The attachment is temporarily unavailable. The capsule itself is safe, please try again later.');
+        }
+    } else {
+        $command = storage_client()->getCommand('GetObject', [
+            'Bucket' => storage_bucket(),
+            'Key' => storage_key($storedName),
+            'ResponseContentType' => $mime,
+            'ResponseContentDisposition' => $contentDisposition,
+        ]);
+        $location = (string) storage_client()->createPresignedRequest($command, '+5 minutes')->getUri();
+    }
 
     header('Cache-Control: no-store');
-    header('Location: ' . (string) $request->getUri(), true, 302);
+    header('Location: ' . $location, true, 302);
 }
