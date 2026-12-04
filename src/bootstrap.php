@@ -30,6 +30,7 @@ require __DIR__ . '/db.php';
 require __DIR__ . '/csrf.php';
 require __DIR__ . '/auth.php';
 require __DIR__ . '/storage.php';
+require __DIR__ . '/cdn.php';
 require __DIR__ . '/mailer.php';
 require __DIR__ . '/events.php';
 require __DIR__ . '/capsules.php';
@@ -66,6 +67,8 @@ function start_session(): void
     session_name('timecapsule_session');
     session_set_cookie_params([
         'httponly' => true,
+        // Behind CloudFront every browser request is HTTPS: never send the cookie over HTTP.
+        'secure' => config_bool('SESSION_COOKIE_SECURE'),
         'samesite' => 'Lax',
     ]);
     session_start();

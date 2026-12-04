@@ -23,10 +23,10 @@ $navLink = function (string $key, string $href, string $label) use ($nav): strin
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= e($title) ?> · TimeCapsule</title>
-  <link rel="stylesheet" href="/vendor/flatpickr/flatpickr.min.css">
-  <link rel="stylesheet" href="/css/app.css">
-  <script src="/vendor/flatpickr/flatpickr.min.js" defer></script>
-  <script src="/js/app.js" defer></script>
+  <link rel="stylesheet" href="<?= e(asset('/vendor/flatpickr/flatpickr.min.css')) ?>">
+  <link rel="stylesheet" href="<?= e(asset('/css/app.css')) ?>">
+  <script src="<?= e(asset('/vendor/flatpickr/flatpickr.min.js')) ?>" defer></script>
+  <script src="<?= e(asset('/js/app.js')) ?>" defer></script>
 </head>
 <body>
 
@@ -82,7 +82,7 @@ $navLink = function (string $key, string $href, string $label) use ($nav): strin
 <footer class="site-footer">
   <div class="container">
     <?php /* Shows which machine answered, which database host it uses and where files are stored. */ ?>
-    Served by <code><?= e(gethostname()) ?></code> · Version: <code><?= e(config('APP_VERSION', 'dev')) ?></code> · Runtime: <code><?= e(getenv('ECS_CONTAINER_METADATA_URI_V4') ? 'ECS Fargate' : 'server') ?></code> · DB: <code><?= e(config('DB_HOST', 'localhost')) ?></code> · Files: <code>S3 <?= e(config('S3_BUCKET', 'not configured')) ?></code> · Sessions: <code><?= e(config('SESSIONS_TABLE', '') !== '' ? 'DynamoDB ' . config('SESSIONS_TABLE', '') : 'files') ?></code> · Events: <code><?= e(events_enabled() ? 'SNS' : 'in request') ?></code> · Golovicichin Dmitrii · <strong>LR8</strong>
+    Served by <code><?= e(gethostname()) ?></code> · Version: <code><?= e(config('APP_VERSION', 'dev')) ?></code> · Runtime: <code><?= e(getenv('ECS_CONTAINER_METADATA_URI_V4') ? 'ECS Fargate' : 'server') ?></code> · DB: <code><?= e(config('DB_HOST', 'localhost')) ?></code> · Files: <code>S3 <?= e(config('S3_BUCKET', 'not configured')) ?></code> · Sessions: <code><?= e(config('SESSIONS_TABLE', '') !== '' ? 'DynamoDB ' . config('SESSIONS_TABLE', '') : 'files') ?></code> · Events: <code><?= e(events_enabled() ? 'SNS' : 'in request') ?></code> · Edge: <code><?= e(cdn_enabled() ? 'CloudFront' : 'none') ?></code> · Golovicichin Dmitrii · <strong>IND</strong>
   </div>
 </footer>
 

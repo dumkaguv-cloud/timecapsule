@@ -77,6 +77,30 @@
         {
           "name": "EVENTS_TOPIC_ARN",
           "value": "arn:aws:sns:eu-central-1:<ACCOUNT_ID>:timecapsule-dev-events"
+        },
+        {
+          "name": "CLOUDFRONT_DOMAIN",
+          "value": "d1eiozk5yxkupe.cloudfront.net"
+        },
+        {
+          "name": "CLOUDFRONT_DISTRIBUTION_ID",
+          "value": "E1X7BFB1Q66QCX"
+        },
+        {
+          "name": "CLOUDFRONT_KEY_PAIR_ID",
+          "value": "K18FVXHOQPADIS"
+        },
+        {
+          "name": "CLOUDFRONT_PRIVATE_KEY_PARAM",
+          "value": "/timecapsule/dev/cloudfront-private-key"
+        },
+        {
+          "name": "CLOUDFRONT_URL_TTL",
+          "value": "300"
+        },
+        {
+          "name": "SESSION_COOKIE_SECURE",
+          "value": "true"
         }
       ],
       "secrets": [

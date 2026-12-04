@@ -39,6 +39,14 @@ function e(?string $text): string
     return htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
 }
 
+// URL of a static file in public/ with the release version in the query string. CloudFront
+// caches /css, /js and /vendor for a day and keys the cache on "v", so a new release is
+// fetched at once and an unchanged file is not downloaded from the ALB again.
+function asset(string $path): string
+{
+    return $path . '?v=' . rawurlencode(config('APP_VERSION', 'dev'));
+}
+
 function redirect(string $path): never
 {
     header('Location: ' . $path, true, 302);
@@ -74,6 +82,7 @@ function abort(int $code, ?string $text = null, ?string $details = null): never
         403 => ['Access denied', 'This capsule is still sealed.'],
         404 => ['Page not found', 'The page or capsule does not exist.'],
         500 => ['Something went wrong', 'Please try again later.'],
+        503 => ['Temporarily unavailable', 'Please try again later.'],
     ];
     [$heading, $defaultText] = $pages[$code] ?? $pages[500];
 
