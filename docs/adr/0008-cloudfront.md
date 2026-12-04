@@ -1,6 +1,6 @@
 # ADR-0008. Amazon CloudFront перед TimeCapsule: HTTPS, кэш статики, подписанные ссылки на вложения
 
-- Статус: принято (индивидуальная работа)
+- Статус: принято
 - Дата: 2026-12-04
 - Дополняет: [ADR-0003](0003-attachment-storage.md) (вложения теперь отдаёт CloudFront, а не presigned URL S3), [ADR-0007](0007-compute-platform.md) (ECS и конвейер не меняются)
 
