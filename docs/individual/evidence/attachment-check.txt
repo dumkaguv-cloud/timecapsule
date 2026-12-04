@@ -1,0 +1,37 @@
+# CloudShell, 2026-12-04 ~15:00 UTC, capsule 19 (public, opened), release 97b5cfe
+$ bash demo-capsule.sh create $CF
+account ind-demo@example.test: HTTP 302
+capsule created -> https://d1eiozk5yxkupe.cloudfront.net/capsules/19 (opens at 2026-12-04T14:59:00.000Z)
+
+$ aws lambda invoke --function-name timecapsule-dev-opener ...   # the LR7 schedule is disabled
+{"type": "capsules.opened", "version": 1, "opened": 1, "capsules": [{"capsule_id": 19, "user_id": 7, "open_at": "2026-12-04T14:59:00Z", "opened_at": "2026-12-04T14:59:20Z"}]}
+
+$ bash demo-capsule.sh check $CF 19        # first run, cold cache
+== 1. GET https://d1eiozk5yxkupe.cloudfront.net/capsules/19/file (anonymous visitor, public opened capsule)
+   -> 302
+   Location: https://d1eiozk5yxkupe.cloudfront.net/uploads/ff1ba3e5b6b74eeabc84caf4c6c524cd.png?response-content-disposition=inline%3B%20filename%3D%22ind-demo.png%22%3B%20filename%2A%3DUTF-8%27%27ind-demo.png&response-content-type=image%2Fpng&Expires=1796396672&Signature=CRDcy2V95u5S...&Key-Pair-Id=K18FVXHOQPADIS
+== 2. the signed link, twice
+   200 image/png 18878 bytes, x-cache: Miss from cloudfront, 0.074191 s
+   200 image/png 18878 bytes, x-cache: Miss from cloudfront, 0.040813 s
+== 3. the same link with one character of the signature changed
+   Access denied
+   -> 403
+== 4. the same file without a signature
+   Missing Key-Pair-Id query parameter or cookie value
+   -> 403
+== 5. the object straight from S3 (bucket is private, only the distribution may read)
+   AccessDenied
+   -> 403
+
+# a NEW signed link (other Expires and Signature), 5 times: the signature is not part of the cache key
+200 Hit from cloudfront FRA60-P4 age=17
+200 Hit from cloudfront FRA60-P4 age=17
+200 Hit from cloudfront FRA60-P4 age=17
+200 Hit from cloudfront FRA60-P4 age=17
+200 Hit from cloudfront FRA60-P4 age=17
+
+$ bash demo-capsule.sh check $CF 19        # second run, warm cache
+== 2. the signed link, twice
+   200 image/png 18878 bytes, x-cache: Hit from cloudfront, 0.027333 s
+   200 image/png 18878 bytes, x-cache: Hit from cloudfront, 0.022760 s
+(3-5 unchanged: 403 / 403 / 403)

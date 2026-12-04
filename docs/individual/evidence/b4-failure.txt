@@ -1,0 +1,24 @@
+# CloudShell, 2026-12-04, release 97b5cfe. B4: the app loses ssm:GetParameter on the signing key.
+
+$ (new default version of timecapsule-dev-app-cloudfront without the ReadAttachmentSigningKey statement)
+Fri Dec  4 03:03:39 PM UTC 2026
+== B4: ssm:GetParameter removed from timecapsule-dev-app-cloudfront
+v2
+ForgetDeletedAttachments  cloudfront:CreateInvalidation
+
+# ~20 s later, as an anonymous visitor and as the logged-in test user
+Fri Dec  4 03:04:02 PM UTC 2026
+/login               -> 200  Log in · TimeCapsule
+/wall                -> 200  Public wall · TimeCapsule
+/capsules/19         -> 200  CloudFront demo 14:57 · TimeCapsule
+/capsules/19/file    -> 503  Temporarily unavailable · TimeCapsule
+The attachment is temporarily unavailable. The capsule itself is safe, please try again later.
+== logged-in user creates a new capsule (no attachment link needed):
+href="/capsules/19"
+href="/capsules/20"          <- capsule 20 (with a PNG upload) was created during the failure
+
+# CloudWatch Logs, /ecs/timecapsule-dev-app (cut at 330 characters)
+[Fri Dec 04 15:04:02.514407 2026] [php:notice] [pid 21:tid 21] [client 130.176.208.215:0] Attachment link could not be signed: Error executing "GetParameter" on "https://ssm.eu-central-1.amazonaws.com/"; AWS HTTP error:\nAccessDeniedException (client): User: arn:aws:sts::<acct>:assumed-role/timecapsule-dev-ecs-task-role/0e6f6eb1
+
+# restore: bash 05-app-policy.sh (version v3 = full policy)
+after restore: /capsules/19/file -> 302

@@ -1,0 +1,23 @@
+# measured from the author's PC (Chisinau, home internet), Git Bash, 2026-12-04 14:34 UTC
+base: http://timecapsule-dev-alb-716461035.eu-central-1.elb.amazonaws.com   page: /login + 4 files   views: 20   from: <client ip>
+view 01: 5 requests, 5 to origin, 0.372 s   [200 200 200 200 200]
+view 02: 5 requests, 5 to origin, 0.376 s   [200 200 200 200 200]
+view 03: 5 requests, 5 to origin, 0.379 s   [200 200 200 200 200]
+view 04: 5 requests, 5 to origin, 0.397 s   [200 200 200 200 200]
+view 05: 5 requests, 5 to origin, 0.378 s   [200 200 200 200 200]
+view 06: 5 requests, 5 to origin, 0.365 s   [200 200 200 200 200]
+view 07: 5 requests, 5 to origin, 0.363 s   [200 200 200 200 200]
+view 08: 5 requests, 5 to origin, 0.354 s   [200 200 200 200 200]
+view 09: 5 requests, 5 to origin, 0.358 s   [200 200 200 200 200]
+view 10: 5 requests, 5 to origin, 0.375 s   [200 200 200 200 200]
+view 11: 5 requests, 5 to origin, 0.380 s   [200 200 200 200 200]
+view 12: 5 requests, 5 to origin, 0.364 s   [200 200 200 200 200]
+view 13: 5 requests, 5 to origin, 0.368 s   [200 200 200 200 200]
+view 14: 5 requests, 5 to origin, 0.346 s   [200 200 200 200 200]
+view 15: 5 requests, 5 to origin, 0.366 s   [200 200 200 200 200]
+view 16: 5 requests, 5 to origin, 0.387 s   [200 200 200 200 200]
+view 17: 5 requests, 5 to origin, 0.372 s   [200 200 200 200 200]
+view 18: 5 requests, 5 to origin, 0.358 s   [200 200 200 200 200]
+view 19: 5 requests, 5 to origin, 0.383 s   [200 200 200 200 200]
+view 20: 5 requests, 5 to origin, 0.361 s   [200 200 200 200 200]
+median: 5 requests to origin per view, 0.37 s per view

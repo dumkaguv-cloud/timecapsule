@@ -1,0 +1,23 @@
+# measured from the author's PC (Chisinau, home internet), Git Bash, 2026-12-04 14:47 UTC
+base: https://d1eiozk5yxkupe.cloudfront.net   page: /login + 4 files   views: 20   from: <client ip>
+view 01: 5 requests, 1 to origin, 0.307 s   [200 200 200 200 200]
+view 02: 5 requests, 1 to origin, 0.261 s   [200 200 200 200 200]
+view 03: 5 requests, 1 to origin, 0.161 s   [200 200 200 200 200]
+view 04: 5 requests, 1 to origin, 0.160 s   [200 200 200 200 200]
+view 05: 5 requests, 1 to origin, 0.152 s   [200 200 200 200 200]
+view 06: 5 requests, 1 to origin, 0.160 s   [200 200 200 200 200]
+view 07: 5 requests, 1 to origin, 0.153 s   [200 200 200 200 200]
+view 08: 5 requests, 1 to origin, 0.161 s   [200 200 200 200 200]
+view 09: 5 requests, 1 to origin, 0.162 s   [200 200 200 200 200]
+view 10: 5 requests, 1 to origin, 0.174 s   [200 200 200 200 200]
+view 11: 5 requests, 1 to origin, 0.161 s   [200 200 200 200 200]
+view 12: 5 requests, 1 to origin, 0.156 s   [200 200 200 200 200]
+view 13: 5 requests, 1 to origin, 0.159 s   [200 200 200 200 200]
+view 14: 5 requests, 1 to origin, 0.152 s   [200 200 200 200 200]
+view 15: 5 requests, 1 to origin, 0.165 s   [200 200 200 200 200]
+view 16: 5 requests, 1 to origin, 0.161 s   [200 200 200 200 200]
+view 17: 5 requests, 1 to origin, 0.163 s   [200 200 200 200 200]
+view 18: 5 requests, 1 to origin, 0.156 s   [200 200 200 200 200]
+view 19: 5 requests, 1 to origin, 0.156 s   [200 200 200 200 200]
+view 20: 5 requests, 1 to origin, 0.160 s   [200 200 200 200 200]
+median: 1 requests to origin per view, 0.1605 s per view
